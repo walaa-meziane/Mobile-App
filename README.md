@@ -57,12 +57,22 @@ Then a final decision is calculated using both model results to improve predicti
 - Physical Activity  
 - Weather  
 
+
 ### Output
 
 - Hydrated  
 - Dehydrated  
 
 ---
+
+# 🧮 Daily Water Intake Operations
+
+The system calculates the recommended daily water intake using personal and environmental factors.
+
+## Formula
+
+```text
+((Weight × 35) + Activity + Weather + Gender) × Age Factor
 
 ## 2️⃣ Skin Hydration Module
 
@@ -138,3 +148,4 @@ Body AI Model + Skin AI Model
 Final Fusion Result
         ↓
 Alert + Statistics
+
