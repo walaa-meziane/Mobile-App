@@ -71,8 +71,7 @@ The system calculates the recommended daily water intake using personal and envi
 
 ## Formula
 
-```text
-((Weight × 35) + Activity + Weather + Gender) × Age Factor
+- ((Weight × 35) + Activity + Weather + Gender) × Age Factor
 
 ## 2️⃣ Skin Hydration Module
 
