@@ -63,12 +63,12 @@ class SkinHydrationRecord(models.Model):
     HYDRATION_CHOICES = [("Hydrated", "Hydrated"), ("Dehydrated", "Dehydrated")]
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="skin_hydration_records")
-    electrical_capacitance = models.FloatField()
-    skin_temperature = models.FloatField()
-    skin_conductance = models.FloatField()
-    ambient_humidity = models.FloatField()
-    ambient_temperature = models.FloatField()
-    time_of_day = models.FloatField()
+    electrical_capacitance = models.FloatField(null=True, blank=True)
+    skin_temperature       = models.FloatField(null=True, blank=True)
+    skin_conductance       = models.FloatField(null=True, blank=True)
+    ambient_humidity       = models.FloatField(null=True, blank=True)
+    ambient_temperature    = models.FloatField(null=True, blank=True)
+    time_of_day            = models.FloatField(null=True, blank=True)
     predicted_hydration_level = models.CharField(max_length=20, choices=HYDRATION_CHOICES)
     created_at = models.DateTimeField(auto_now_add=True)
 
