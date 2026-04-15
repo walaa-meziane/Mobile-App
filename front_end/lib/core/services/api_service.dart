@@ -14,7 +14,7 @@ class ApiException implements Exception {
 
 /// Central REST API client. Every method talks to the Django backend.
 class ApiService {
-  static String baseUrl = 'http://192.168.100.4:8000'; // Android emulator loopback
+  static String baseUrl = 'http://192.168.100.4:8001'; // Android emulator loopback
 
   // ── INTERNALS ───────────────────────────────────────────────────────────────
 
