@@ -1,16 +1,11 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
 from .models import (
-    UserProfile,
-    HydrationSession,
-    WaterLog,
-    BodyHydrationRecord,
-    SkinHydrationRecord,
-    FinalHydrationRecord
+    UserProfile, HydrationSession, WaterLog,
+    BodyHydrationRecord, SkinHydrationRecord, FinalHydrationRecord
 )
 
 
-# USER & PROFILE
 class RegisterSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, min_length=8)
 
@@ -37,7 +32,6 @@ class UserProfileSerializer(serializers.ModelSerializer):
         fields = ['username', 'email', 'age', 'weight', 'height', 'gender']
 
 
-# HYDRATION SESSION & WATER LOG
 class WaterLogSerializer(serializers.ModelSerializer):
     class Meta:
         model = WaterLog
@@ -47,89 +41,49 @@ class WaterLogSerializer(serializers.ModelSerializer):
 
 class HydrationSessionSerializer(serializers.ModelSerializer):
     logs = WaterLogSerializer(many=True, read_only=True)
-    total_consumed = serializers.FloatField(read_only=True)
 
     class Meta:
         model = HydrationSession
-        fields = [
-            'id',
-            'activity_level',
-            'start_time',
-            'end_time',
-            'total_consumed',
-            'is_active',
-            'logs'
-        ]
+        fields = ['id', 'activity_level', 'start_time', 'end_time', 'total_consumed', 'is_active', 'logs']
         read_only_fields = ['start_time', 'end_time', 'total_consumed']
 
 
-# BODY HYDRATION (AI)
 class BodyHydrationInputSerializer(serializers.Serializer):
-    """
-    Input only — for receiving data from Flutter
-    """
-    physical_activity = serializers.ChoiceField(choices=["Low", "Moderate", "High"])
+    physical_activity    = serializers.ChoiceField(choices=["Low", "Moderate", "High"])
     water_consumed_today = serializers.FloatField(min_value=0)
-    weather = serializers.ChoiceField(choices=["Cold", "Normal", "Hot"])
+    weather              = serializers.ChoiceField(choices=["Cold", "Normal", "Hot"])
 
 
 class BodyHydrationRecordSerializer(serializers.ModelSerializer):
     class Meta:
         model = BodyHydrationRecord
         fields = [
-            'id',
-            'physical_activity',
-            'water_consumed_today',
-            'weather',
-            'recommended_water_goal_ml',
-            'remaining_water_ml',
-            'predicted_hydration_level',
-            'created_at'
+            'id', 'physical_activity', 'water_consumed_today', 'weather',
+            'recommended_water_goal_ml', 'remaining_water_ml',
+            'predicted_hydration_level', 'created_at'
         ]
-        read_only_fields = [
-            'recommended_water_goal_ml',
-            'remaining_water_ml',
-            'predicted_hydration_level',
-            'created_at'
-        ]
+        read_only_fields = ['recommended_water_goal_ml', 'remaining_water_ml',
+                            'predicted_hydration_level', 'created_at']
 
 
-# SKIN HYDRATION (AI)
 class SkinHydrationInputSerializer(serializers.Serializer):
-    """
-    Input only — raw sensor values from bracelet
-    """
-    skin_conductance = serializers.FloatField()
-    skin_temperature = serializers.FloatField()
-    ambient_temperature = serializers.FloatField()
+    Electrical_Capacitance = serializers.FloatField()
+    Skin_Temperature       = serializers.FloatField()
+    Skin_Conductance       = serializers.FloatField()
+    Ambient_Humidity       = serializers.FloatField()
+    Ambient_Temperature    = serializers.FloatField()
+    Time_of_Day            = serializers.FloatField()
 
 
 class SkinHydrationRecordSerializer(serializers.ModelSerializer):
     class Meta:
         model = SkinHydrationRecord
         fields = [
-            'id',
-            'skin_conductance',
-            'skin_temperature',
-            'ambient_temperature',
-            'predicted_hydration_level',
-            'confidence_score',
-            'created_at'
+            'id', 'electrical_capacitance', 'skin_temperature', 'skin_conductance',
+            'ambient_humidity', 'ambient_temperature', 'time_of_day',
+            'predicted_hydration_level', 'created_at'
         ]
-        read_only_fields = [
-            'predicted_hydration_level',
-            'confidence_score',
-            'created_at'
-        ]
-
-
-# FINAL RESULT (Body + Skin combined)
-class FinalHydrationInputSerializer(serializers.Serializer):
-    """
-    Input — Flutter يرسل ID الـ body و ID الـ skin
-    """
-    body_record_id = serializers.IntegerField()
-    skin_record_id = serializers.IntegerField()
+        read_only_fields = ['predicted_hydration_level', 'created_at']
 
 
 class FinalHydrationRecordSerializer(serializers.ModelSerializer):
@@ -138,16 +92,5 @@ class FinalHydrationRecordSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = FinalHydrationRecord
-        fields = [
-            'id',
-            'body_record',
-            'skin_record',
-            'final_status',
-            'advice',
-            'created_at'
-        ]
-        read_only_fields = [
-            'final_status',
-            'advice',
-            'created_at'
-        ]
+        fields = ['id', 'body_record', 'skin_record', 'final_status', 'advice', 'created_at']
+        read_only_fields = ['final_status', 'advice', 'created_at']
