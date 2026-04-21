@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
 import '../../models/hydration_models.dart';
+import '../../models/user_model.dart';
 
 class HydrationProvider extends ChangeNotifier {
   HydrationSession? _currentSession;
@@ -10,9 +11,6 @@ class HydrationProvider extends ChangeNotifier {
   List<FinalHydrationRecord> _finalHistory = [];
   bool _isLoading = false;
   String? _error;
-
-  // Dashboard summary
-  double _waterConsumedToday = 0;
   double _recommendedGoal = 2000;
 
   HydrationSession? get currentSession => _currentSession;
@@ -22,39 +20,39 @@ class HydrationProvider extends ChangeNotifier {
   List<FinalHydrationRecord> get finalHistory => _finalHistory;
   bool get isLoading => _isLoading;
   String? get error => _error;
-  double get waterConsumedToday => _waterConsumedToday;
   double get recommendedGoal => _recommendedGoal;
+
+  // ماء مستهلك من الـ session
+  double get waterConsumedToday =>
+      _currentSession?.waterConsumedMl ?? 0.0;
+
+  // نسبة التقدم 0.0 - 1.0
   double get progressPercent =>
-      _recommendedGoal > 0 ? (_waterConsumedToday / _recommendedGoal).clamp(0, 1) : 0;
+      _recommendedGoal > 0
+          ? (waterConsumedToday / _recommendedGoal).clamp(0.0, 1.0)
+          : 0.0;
 
   void clearError() {
     _error = null;
     notifyListeners();
   }
 
-  // ── DASHBOARD ───────────────────────────────────────────────────────────────
+  // ── SESSION ───────────────────────────────────────────────────────────────
 
-  Future<void> loadDashboard() async {
-    try {
-      final data = await ApiService.getBodyDashboard();
-      final latest = data['latest_record'];
-      if (latest != null) {
-        final record = BodyHydrationRecord.fromJson(latest);
-        _waterConsumedToday = record.waterConsumedToday;
-        _recommendedGoal = record.recommendedWaterGoalMl;
-      }
-      notifyListeners();
-    } catch (_) {}
-  }
-
-  // ── SESSION ─────────────────────────────────────────────────────────────────
-
-  Future<bool> startSession(String activityLevel) async {
+  Future<bool> startSession({
+    required String activityLevel,
+    double? ambientTemperature,
+    double? ambientHumidity,
+  }) async {
     _isLoading = true;
     _error = null;
     notifyListeners();
     try {
-      await ApiService.startSession(activityLevel);
+      await ApiService.startSession(
+        activityLevel: activityLevel,
+        ambientTemperature: ambientTemperature,
+        ambientHumidity: ambientHumidity,
+      );
       await refreshCurrentSession();
       return true;
     } on ApiException catch (e) {
@@ -85,18 +83,24 @@ class HydrationProvider extends ChangeNotifier {
   Future<void> refreshCurrentSession() async {
     try {
       final data = await ApiService.getCurrentSession();
-      _currentSession = HydrationSession.fromJson(data);
+      // لو ما في session نشطة → data['active_session'] == null
+      if (data['active_session'] == null) {
+        _currentSession = null;
+      } else {
+        _currentSession = HydrationSession.fromJson(data);
+      }
       notifyListeners();
     } catch (_) {
       _currentSession = null;
+      notifyListeners();
     }
   }
 
   Future<bool> logWater(double amount) async {
     try {
-      await ApiService.logWater(amount);
-      _waterConsumedToday += amount;
+      final result = await ApiService.logWater(amount);
       await refreshCurrentSession();
+      notifyListeners();
       return true;
     } on ApiException catch (e) {
       _error = e.message;
@@ -105,35 +109,52 @@ class HydrationProvider extends ChangeNotifier {
     }
   }
 
-  // ── ANALYSIS ────────────────────────────────────────────────────────────────
+  // ── DASHBOARD ─────────────────────────────────────────────────────────────
+
+  Future<void> loadDashboard({UserProfile? profile}) async {
+    try {
+      // أولاً: نحدّث الـ session الحالية
+      await refreshCurrentSession();
+
+      // ثانياً: نحاول نجيب آخر body record للـ goal
+      final data = await ApiService.getBodyDashboard();
+      final latest = data['latest_record'];
+      if (latest != null) {
+        final record = BodyHydrationRecord.fromJson(latest);
+        _recommendedGoal = record.recommendedWaterGoalMl;
+      }
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  // ── ANALYSIS ──────────────────────────────────────────────────────────────
+  // ✅ مبسّط - نرسل Skin data فقط، Body data من session تلقائياً
 
   Future<AnalysisResult?> analyzeFinal({
-    required String physicalActivity,
-    required double waterConsumedToday,
-    required String weather,
     required double electricalCapacitance,
     required double skinTemperature,
     required double skinConductance,
     required double ambientHumidity,
     required double ambientTemperature,
-    required double timeOfDay,
   }) async {
     _isLoading = true;
     _error = null;
     notifyListeners();
     try {
       final data = await ApiService.analyzeFinal(
-        physicalActivity: physicalActivity,
-        waterConsumedToday: waterConsumedToday,
-        weather: weather,
         electricalCapacitance: electricalCapacitance,
         skinTemperature: skinTemperature,
         skinConductance: skinConductance,
         ambientHumidity: ambientHumidity,
         ambientTemperature: ambientTemperature,
-        timeOfDay: timeOfDay,
       );
       _lastResult = AnalysisResult.fromJson(data);
+
+      // تحديث الـ goal من النتيجة
+      if (_lastResult!.recommendedGoalMl > 0) {
+        _recommendedGoal = _lastResult!.recommendedGoalMl;
+      }
+
       notifyListeners();
       return _lastResult;
     } on ApiException catch (e) {
@@ -146,7 +167,7 @@ class HydrationProvider extends ChangeNotifier {
     }
   }
 
-  // ── HISTORY ─────────────────────────────────────────────────────────────────
+  // ── HISTORY ───────────────────────────────────────────────────────────────
 
   Future<void> loadAllHistory() async {
     _isLoading = true;
@@ -157,9 +178,12 @@ class HydrationProvider extends ChangeNotifier {
         ApiService.getSkinHistory(),
         ApiService.getFinalHistory(),
       ]);
-      _bodyHistory = results[0].map((e) => BodyHydrationRecord.fromJson(e)).toList();
-      _skinHistory = results[1].map((e) => SkinHydrationRecord.fromJson(e)).toList();
-      _finalHistory = results[2].map((e) => FinalHydrationRecord.fromJson(e)).toList();
+      _bodyHistory =
+          results[0].map((e) => BodyHydrationRecord.fromJson(e)).toList();
+      _skinHistory =
+          results[1].map((e) => SkinHydrationRecord.fromJson(e)).toList();
+      _finalHistory =
+          results[2].map((e) => FinalHydrationRecord.fromJson(e)).toList();
     } catch (e) {
       _error = e.toString();
     } finally {

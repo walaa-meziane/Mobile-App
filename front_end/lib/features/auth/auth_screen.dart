@@ -30,11 +30,16 @@ class _AuthScreenState extends State<AuthScreen>
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primary = AppColors.primaryOf(context);
+
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
-            colors: [Color(0xFF0D1B2A), Color(0xFF0A3056)],
+            colors: isDark
+                ? const [Color(0xFF0D1B2A), Color(0xFF0A3056)]
+                : const [Color(0xFFE8F7FE), Color(0xFFFFFFFF)],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
@@ -45,62 +50,78 @@ class _AuthScreenState extends State<AuthScreen>
             child: Column(
               children: [
                 const SizedBox(height: 24),
+
                 // Logo
                 Container(
                   width: 80,
                   height: 80,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    gradient: const LinearGradient(
-                      colors: [AppColors.primary, AppColors.secondary],
-                    ),
+                    color: isDark ? null : Colors.white,
+                    gradient: isDark
+                        ? const LinearGradient(
+                            colors: [AppColors.primary, AppColors.secondary],
+                          )
+                        : null,
+                    border: isDark
+                        ? null
+                        : Border.all(
+                            color: AppColors.lightPrimary.withValues(alpha: 0.3),
+                            width: 2,
+                          ),
                     boxShadow: [
                       BoxShadow(
-                        color: AppColors.primary.withValues(alpha: 0.45),
+                        color: primary.withValues(alpha: 0.35),
                         blurRadius: 24,
                         spreadRadius: 4,
                       )
                     ],
                   ),
-                  child: const Icon(Icons.water_drop_rounded,
-                      size: 44, color: Colors.white),
+                  child: Icon(
+                    Icons.water_drop_rounded,
+                    size: 44,
+                    color: isDark ? Colors.white : primary,
+                  ),
                 ),
                 const SizedBox(height: 20),
-                const Text(
+                Text(
                   'Smart Hydration',
                   style: TextStyle(
                     fontSize: 26,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
+                    color: AppColors.textPrimaryOf(context),
                   ),
                 ),
                 const SizedBox(height: 6),
-                const Text(
+                Text(
                   'Your AI-powered hydration companion',
-                  style: TextStyle(fontSize: 13, color: AppColors.textMuted),
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppColors.textMutedOf(context),
+                  ),
                 ),
                 const SizedBox(height: 36),
 
                 // Tab bar
                 Container(
                   decoration: BoxDecoration(
-                    color: AppColors.surface,
+                    color: AppColors.surfaceOf(context),
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: AppColors.border),
+                    border: Border.all(color: AppColors.borderOf(context)),
                   ),
                   child: TabBar(
                     controller: _tabCtrl,
                     indicator: BoxDecoration(
-                      color: AppColors.primary,
+                      color: primary,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     indicatorSize: TabBarIndicatorSize.tab,
                     dividerColor: Colors.transparent,
                     labelColor: Colors.white,
-                    unselectedLabelColor: AppColors.textMuted,
+                    unselectedLabelColor: AppColors.textMutedOf(context),
                     labelStyle: const TextStyle(fontWeight: FontWeight.w600),
                     tabs: const [
-                      Tab(text: 'Sign In'),
+                      Tab(text: 'Login'),
                       Tab(text: 'Sign Up'),
                     ],
                   ),
@@ -109,7 +130,7 @@ class _AuthScreenState extends State<AuthScreen>
                 const SizedBox(height: 28),
 
                 SizedBox(
-                  height: 420,
+                  height: 560,
                   child: TabBarView(
                     controller: _tabCtrl,
                     children: const [
@@ -127,7 +148,9 @@ class _AuthScreenState extends State<AuthScreen>
   }
 }
 
-// ── LOGIN FORM ────────────────────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════
+// LOGIN FORM
+// ═══════════════════════════════════════════════════════════════════════════
 
 class _LoginForm extends StatefulWidget {
   const _LoginForm();
@@ -167,17 +190,18 @@ class _LoginFormState extends State<_LoginForm> {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
+    final textMuted = AppColors.textMutedOf(context);
+
     return Form(
       key: _formKey,
       child: Column(
         children: [
           TextFormField(
             controller: _userCtrl,
-            style: const TextStyle(color: AppColors.textPrimary),
-            decoration: const InputDecoration(
+            style: TextStyle(color: AppColors.textPrimaryOf(context)),
+            decoration: InputDecoration(
               hintText: 'Username',
-              prefixIcon: Icon(Icons.person_outline_rounded,
-                  color: AppColors.textMuted),
+              prefixIcon: Icon(Icons.person_outline_rounded, color: textMuted),
             ),
             validator: (v) =>
                 v == null || v.isEmpty ? 'Enter your username' : null,
@@ -186,15 +210,15 @@ class _LoginFormState extends State<_LoginForm> {
           TextFormField(
             controller: _passCtrl,
             obscureText: _obscure,
-            style: const TextStyle(color: AppColors.textPrimary),
+            style: TextStyle(color: AppColors.textPrimaryOf(context)),
             decoration: InputDecoration(
               hintText: 'Password',
-              prefixIcon: const Icon(Icons.lock_outline_rounded,
-                  color: AppColors.textMuted),
+              prefixIcon: Icon(Icons.lock_outline_rounded, color: textMuted),
               suffixIcon: IconButton(
                 icon: Icon(
-                    _obscure ? Icons.visibility_off : Icons.visibility,
-                    color: AppColors.textMuted),
+                  _obscure ? Icons.visibility_off : Icons.visibility,
+                  color: textMuted,
+                ),
                 onPressed: () => setState(() => _obscure = !_obscure),
               ),
             ),
@@ -203,7 +227,7 @@ class _LoginFormState extends State<_LoginForm> {
           ),
           const SizedBox(height: 32),
           AppButton(
-            label: 'Sign In',
+            label: 'Login',
             icon: Icons.login_rounded,
             isLoading: auth.isLoading,
             onPressed: _submit,
@@ -214,7 +238,9 @@ class _LoginFormState extends State<_LoginForm> {
   }
 }
 
-// ── REGISTER FORM ─────────────────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════
+// REGISTER FORM - WITH STEPPER (Step 1: Account, Step 2: Personal Info)
+// ═══════════════════════════════════════════════════════════════════════════
 
 class _RegisterForm extends StatefulWidget {
   const _RegisterForm();
@@ -224,27 +250,77 @@ class _RegisterForm extends StatefulWidget {
 }
 
 class _RegisterFormState extends State<_RegisterForm> {
-  final _formKey = GlobalKey<FormState>();
+  int _currentStep = 0; // 0 = Account, 1 = Personal Info
+
+  // ── Step 1 controllers ──
+  final _step1Key = GlobalKey<FormState>();
   final _userCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
   bool _obscure = true;
+
+  // ── Step 2 controllers ──
+  final _step2Key = GlobalKey<FormState>();
+  final _weightCtrl = TextEditingController();
+  DateTime? _dateOfBirth;
+  String? _gender; // 'Male' or 'Female'
 
   @override
   void dispose() {
     _userCtrl.dispose();
     _emailCtrl.dispose();
     _passCtrl.dispose();
+    _weightCtrl.dispose();
     super.dispose();
   }
 
+  void _nextStep() {
+    if (_step1Key.currentState!.validate()) {
+      setState(() => _currentStep = 1);
+    }
+  }
+
+  void _previousStep() {
+    setState(() => _currentStep = 0);
+  }
+
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: DateTime(now.year - 20, now.month, now.day),
+      firstDate: DateTime(1940),
+      lastDate: DateTime(now.year - 5),
+      helpText: 'Select your date of birth',
+    );
+    if (picked != null) {
+      setState(() => _dateOfBirth = picked);
+    }
+  }
+
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_step2Key.currentState!.validate()) return;
+    if (_dateOfBirth == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Please select your date of birth'),
+      ));
+      return;
+    }
+    if (_gender == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Please select your gender'),
+      ));
+      return;
+    }
+
     final auth = context.read<AuthProvider>();
     final ok = await auth.register(
       _userCtrl.text.trim(),
       _emailCtrl.text.trim(),
       _passCtrl.text,
+      dateOfBirth: _dateOfBirth!,
+      weight: double.parse(_weightCtrl.text),
+      gender: _gender!,
     );
     if (!mounted) return;
     if (ok) {
@@ -259,62 +335,318 @@ class _RegisterFormState extends State<_RegisterForm> {
 
   @override
   Widget build(BuildContext context) {
-    final auth = context.watch<AuthProvider>();
+    return Column(
+      children: [
+        _StepIndicator(currentStep: _currentStep),
+        const SizedBox(height: 20),
+        Expanded(
+          child: _currentStep == 0 ? _buildStep1() : _buildStep2(),
+        ),
+      ],
+    );
+  }
+
+  // ── STEP 1: Account Info ──
+  Widget _buildStep1() {
+    final textMuted = AppColors.textMutedOf(context);
+
     return Form(
-      key: _formKey,
-      child: Column(
-        children: [
-          TextFormField(
-            controller: _userCtrl,
-            style: const TextStyle(color: AppColors.textPrimary),
-            decoration: const InputDecoration(
-              hintText: 'Username',
-              prefixIcon: Icon(Icons.person_outline_rounded,
-                  color: AppColors.textMuted),
+      key: _step1Key,
+      child: SingleChildScrollView(
+        child: Column(
+          children: [
+            TextFormField(
+              controller: _userCtrl,
+              style: TextStyle(color: AppColors.textPrimaryOf(context)),
+              decoration: InputDecoration(
+                hintText: 'Username',
+                prefixIcon: Icon(Icons.person_outline_rounded, color: textMuted),
+              ),
+              validator: (v) =>
+                  v == null || v.length < 3 ? 'At least 3 characters' : null,
             ),
-            validator: (v) =>
-                v == null || v.length < 3 ? 'At least 3 characters' : null,
-          ),
-          const SizedBox(height: 14),
-          TextFormField(
-            controller: _emailCtrl,
-            keyboardType: TextInputType.emailAddress,
-            style: const TextStyle(color: AppColors.textPrimary),
-            decoration: const InputDecoration(
-              hintText: 'Email',
-              prefixIcon: Icon(Icons.email_outlined, color: AppColors.textMuted),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _emailCtrl,
+              keyboardType: TextInputType.emailAddress,
+              style: TextStyle(color: AppColors.textPrimaryOf(context)),
+              decoration: InputDecoration(
+                hintText: 'Email',
+                prefixIcon: Icon(Icons.email_outlined, color: textMuted),
+              ),
+              validator: (v) =>
+                  v == null || !v.contains('@') ? 'Enter a valid email' : null,
             ),
-            validator: (v) =>
-                v == null || !v.contains('@') ? 'Enter a valid email' : null,
-          ),
-          const SizedBox(height: 14),
-          TextFormField(
-            controller: _passCtrl,
-            obscureText: _obscure,
-            style: const TextStyle(color: AppColors.textPrimary),
-            decoration: InputDecoration(
-              hintText: 'Password (8+ chars)',
-              prefixIcon: const Icon(Icons.lock_outline_rounded,
-                  color: AppColors.textMuted),
-              suffixIcon: IconButton(
-                icon: Icon(
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _passCtrl,
+              obscureText: _obscure,
+              style: TextStyle(color: AppColors.textPrimaryOf(context)),
+              decoration: InputDecoration(
+                hintText: 'Password (8+ chars)',
+                prefixIcon: Icon(Icons.lock_outline_rounded, color: textMuted),
+                suffixIcon: IconButton(
+                  icon: Icon(
                     _obscure ? Icons.visibility_off : Icons.visibility,
-                    color: AppColors.textMuted),
-                onPressed: () => setState(() => _obscure = !_obscure),
+                    color: textMuted,
+                  ),
+                  onPressed: () => setState(() => _obscure = !_obscure),
+                ),
+              ),
+              validator: (v) =>
+                  v == null || v.length < 8 ? 'At least 8 characters' : null,
+            ),
+            const SizedBox(height: 28),
+            AppButton(
+              label: 'Next',
+              icon: Icons.arrow_forward_rounded,
+              onPressed: _nextStep,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ── STEP 2: Personal Info ──
+  Widget _buildStep2() {
+    final auth = context.watch<AuthProvider>();
+    final textMuted = AppColors.textMutedOf(context);
+    final primary = AppColors.primaryOf(context);
+
+    return Form(
+      key: _step2Key,
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // ── Date of Birth ──
+            Text(
+              'Date of Birth',
+              style: TextStyle(
+                fontSize: 12,
+                color: textMuted,
+                fontWeight: FontWeight.w500,
               ),
             ),
-            validator: (v) =>
-                v == null || v.length < 8 ? 'At least 8 characters' : null,
-          ),
-          const SizedBox(height: 28),
-          AppButton(
-            label: 'Create Account',
-            icon: Icons.person_add_rounded,
-            isLoading: auth.isLoading,
-            onPressed: _submit,
-          ),
-        ],
+            const SizedBox(height: 6),
+            InkWell(
+              onTap: _pickDate,
+              borderRadius: BorderRadius.circular(16),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 20, vertical: 18),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceOf(context),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.borderOf(context)),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.calendar_today_rounded,
+                        color: textMuted, size: 20),
+                    const SizedBox(width: 12),
+                    Text(
+                      _dateOfBirth == null
+                          ? 'Select date'
+                          : '${_dateOfBirth!.year}/${_dateOfBirth!.month.toString().padLeft(2, '0')}/${_dateOfBirth!.day.toString().padLeft(2, '0')}',
+                      style: TextStyle(
+                        fontSize: 15,
+                        color: _dateOfBirth == null
+                            ? textMuted
+                            : AppColors.textPrimaryOf(context),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // ── Weight ──
+            Text(
+              'Weight (kg)',
+              style: TextStyle(
+                fontSize: 12,
+                color: textMuted,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 6),
+            TextFormField(
+              controller: _weightCtrl,
+              keyboardType: TextInputType.number,
+              style: TextStyle(color: AppColors.textPrimaryOf(context)),
+              decoration: InputDecoration(
+                hintText: 'e.g. 65',
+                prefixIcon:
+                    Icon(Icons.monitor_weight_outlined, color: textMuted),
+              ),
+              validator: (v) {
+                if (v == null || v.isEmpty) return 'Enter your weight';
+                final n = double.tryParse(v);
+                if (n == null) return 'Enter a valid number';
+                if (n < 20 || n > 300) return 'Weight must be 20-300 kg';
+                return null;
+              },
+            ),
+            const SizedBox(height: 14),
+
+            // ── Gender Dropdown ──
+            Text(
+              'Gender',
+              style: TextStyle(
+                fontSize: 12,
+                color: textMuted,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 6),
+            DropdownButtonFormField<String>(
+              value: _gender,
+              style: TextStyle(color: AppColors.textPrimaryOf(context)),
+              dropdownColor: AppColors.surfaceOf(context),
+              decoration: InputDecoration(
+                hintText: 'Select gender',
+                prefixIcon: Icon(Icons.wc_rounded, color: textMuted),
+              ),
+              items: const [
+                DropdownMenuItem(value: 'Male', child: Text('Male')),
+                DropdownMenuItem(value: 'Female', child: Text('Female')),
+              ],
+              onChanged: (v) => setState(() => _gender = v),
+              validator: (v) =>
+                  v == null ? 'Please select your gender' : null,
+            ),
+
+            const SizedBox(height: 28),
+
+            // ── Back + Create Account buttons ──
+            Row(
+              children: [
+                  Expanded(
+                    flex: 1,
+                    child: AppButton(
+                      label: 'Back',
+                      icon: Icons.arrow_back_rounded,
+                      isOutlined: true, // ← هذا المفتاح!
+                      onPressed: _previousStep,
+                    ),
+                  ),
+                const SizedBox(width: 12),
+                Expanded(
+                  flex: 2,
+                  child: AppButton(
+                    label: 'Create Account',
+                    icon: Icons.check_rounded,
+                    isLoading: auth.isLoading,
+                    onPressed: _submit,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
+    );
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STEP INDICATOR WIDGET
+// ═══════════════════════════════════════════════════════════════════════════
+
+class _StepIndicator extends StatelessWidget {
+  final int currentStep;
+  const _StepIndicator({required this.currentStep});
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = AppColors.primaryOf(context);
+    final border = AppColors.borderOf(context);
+    final textMuted = AppColors.textMutedOf(context);
+    final textPrimary = AppColors.textPrimaryOf(context);
+
+    return Row(
+      children: [
+        _buildStepCircle(
+          stepNumber: 1,
+          label: 'Account',
+          isActive: true,
+          isCompleted: currentStep > 0,
+          primary: primary,
+          border: border,
+          textMuted: textMuted,
+          textPrimary: textPrimary,
+        ),
+        Expanded(
+          child: Container(
+            height: 2,
+            margin: const EdgeInsets.symmetric(horizontal: 8),
+            color: currentStep > 0 ? primary : border,
+          ),
+        ),
+        _buildStepCircle(
+          stepNumber: 2,
+          label: 'Personal',
+          isActive: currentStep >= 1,
+          isCompleted: false,
+          primary: primary,
+          border: border,
+          textMuted: textMuted,
+          textPrimary: textPrimary,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStepCircle({
+    required int stepNumber,
+    required String label,
+    required bool isActive,
+    required bool isCompleted,
+    required Color primary,
+    required Color border,
+    required Color textMuted,
+    required Color textPrimary,
+  }) {
+    return Column(
+      children: [
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: isActive ? primary : Colors.transparent,
+            border: Border.all(
+              color: isActive ? primary : border,
+              width: 2,
+            ),
+          ),
+          child: Center(
+            child: isCompleted
+                ? const Icon(Icons.check_rounded,
+                    color: Colors.white, size: 18)
+                : Text(
+                    '$stepNumber',
+                    style: TextStyle(
+                      color: isActive ? Colors.white : textMuted,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14,
+                    ),
+                  ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
+            color: isActive ? textPrimary : textMuted,
+          ),
+        ),
+      ],
     );
   }
 }

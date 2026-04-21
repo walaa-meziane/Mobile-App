@@ -63,11 +63,16 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primary = AppColors.primaryOf(context);
+
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
-            colors: [Color(0xFF0D1B2A), Color(0xFF0A3056)],
+            colors: isDark
+                ? const [Color(0xFF0D1B2A), Color(0xFF0A3056)]
+                : const [Color(0xFFE8F7FE), Color(0xFFFFFFFF)],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
@@ -79,7 +84,7 @@ class _SplashScreenState extends State<SplashScreen>
             AnimatedBuilder(
               animation: _ripple,
               builder: (ctx, _) => CustomPaint(
-                painter: _RipplePainter(_ripple.value),
+                painter: _RipplePainter(_ripple.value, primary),
                 size: Size.infinite,
               ),
             ),
@@ -97,49 +102,64 @@ class _SplashScreenState extends State<SplashScreen>
                       height: 110,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        gradient: const LinearGradient(
-                          colors: [AppColors.primary, AppColors.secondary],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
+                        color: isDark ? null : Colors.white,
+                        gradient: isDark
+                            ? const LinearGradient(
+                                colors: [
+                                  AppColors.primary,
+                                  AppColors.secondary
+                                ],
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                              )
+                            : null,
+                        border: isDark
+                            ? null
+                            : Border.all(
+                                color: AppColors.lightPrimary
+                                    .withValues(alpha: 0.3),
+                                width: 2,
+                              ),
                         boxShadow: [
                           BoxShadow(
-                            color: AppColors.primary.withValues(alpha: 0.5),
+                            color: primary.withValues(alpha: 0.35),
                             blurRadius: 30,
                             spreadRadius: 5,
                           )
                         ],
                       ),
-                      child: const Icon(Icons.water_drop_rounded,
-                          size: 58, color: Colors.white),
+                      child: Icon(
+                        Icons.water_drop_rounded,
+                        size: 58,
+                        color: isDark ? Colors.white : primary,
+                      ),
                     ),
                     const SizedBox(height: 28),
-                    const Text(
+                    Text(
                       'Smart Hydration',
                       style: TextStyle(
                         fontSize: 30,
                         fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
+                        color: AppColors.textPrimaryOf(context),
                         letterSpacing: 1.0,
                       ),
                     ),
                     const SizedBox(height: 8),
-                    const Text(
+                    Text(
                       'Track · Drink · Thrive',
                       style: TextStyle(
                         fontSize: 15,
-                        color: AppColors.textMuted,
+                        color: AppColors.textMutedOf(context),
                         letterSpacing: 2,
                       ),
                     ),
                     const SizedBox(height: 48),
-                    const SizedBox(
+                    SizedBox(
                       width: 24,
                       height: 24,
                       child: CircularProgressIndicator(
                         strokeWidth: 2.5,
-                        valueColor:
-                            AlwaysStoppedAnimation<Color>(AppColors.primary),
+                        valueColor: AlwaysStoppedAnimation<Color>(primary),
                       ),
                     ),
                   ],
@@ -155,7 +175,8 @@ class _SplashScreenState extends State<SplashScreen>
 
 class _RipplePainter extends CustomPainter {
   final double progress;
-  _RipplePainter(this.progress);
+  final Color color;
+  _RipplePainter(this.progress, this.color);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -163,9 +184,9 @@ class _RipplePainter extends CustomPainter {
     for (int i = 0; i < 3; i++) {
       final phase = (progress + i / 3) % 1.0;
       final radius = phase * size.shortestSide * 0.75;
-      final opacity = (1 - phase) * 0.12;
+      final opacity = (1 - phase) * 0.15;
       final paint = Paint()
-        ..color = AppColors.primary.withValues(alpha: opacity)
+        ..color = color.withValues(alpha: opacity)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2;
       canvas.drawCircle(center, radius, paint);

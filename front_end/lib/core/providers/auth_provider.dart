@@ -48,13 +48,35 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> register(String username, String email, String password) async {
+  Future<bool> register(
+    String username,
+    String email,
+    String password, {
+    required DateTime dateOfBirth,
+    required double weight,
+    required String gender,
+  }) async {
     _isLoading = true;
     _error = null;
     notifyListeners();
     try {
       await ApiService.register(username, email, password);
-      return await login(username, password);
+      final success = await login(username, password);
+      
+      if (success) {
+        final now = DateTime.now();
+        int age = now.year - dateOfBirth.year;
+        if (now.month < dateOfBirth.month || (now.month == dateOfBirth.month && now.day < dateOfBirth.day)) {
+          age--;
+        }
+        
+        await updateProfile({
+          'age': age,
+          'weight': weight,
+          'gender': gender,
+        });
+      }
+      return success;
     } on ApiException catch (e) {
       _error = e.message;
       _isLoading = false;

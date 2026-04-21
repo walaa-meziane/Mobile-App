@@ -1,3 +1,4 @@
+from datetime import datetime
 from django.http import HttpResponse
 from django.utils import timezone
 
@@ -17,8 +18,10 @@ from .serializers import (
     FinalHydrationRecordSerializer
 )
 from .utils import (
-    calculate_water_goal, predict_hydration,
-    predict_skin_hydration, final_hydration_status, get_advice
+    calculate_water_goal, predict_hydration, predict_skin_hydration,
+    calculate_body_percentage, body_status_from_percentage,
+    calculate_final_percentage, final_hydration_status,
+    temperature_to_weather, get_time_of_day, get_advice
 )
 
 
@@ -26,9 +29,9 @@ def home(request):
     return HttpResponse("API is running 🚀")
 
 
-# ======================================================
+# ═══════════════════════════════════════════════════════════════════════════
 # AUTH
-# ======================================================
+# ═══════════════════════════════════════════════════════════════════════════
 @api_view(['POST'])
 def register(request):
     serializer = RegisterSerializer(data=request.data)
@@ -38,9 +41,9 @@ def register(request):
     return Response(serializer.errors, status=400)
 
 
-# ======================================================
+# ═══════════════════════════════════════════════════════════════════════════
 # PROFILE
-# ======================================================
+# ═══════════════════════════════════════════════════════════════════════════
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def get_profile(request):
@@ -59,12 +62,21 @@ def update_profile(request):
     return Response(serializer.errors, status=400)
 
 
-# ======================================================
+# ═══════════════════════════════════════════════════════════════════════════
 # HYDRATION SESSION
-# ======================================================
+# ═══════════════════════════════════════════════════════════════════════════
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def start_session(request):
+    """
+    ينشئ session جديدة.
+    Inputs:
+      - activity_level (required): Low / Moderate / High
+      - ambient_temperature (optional): من sensor DHT22
+      - ambient_humidity (optional): من sensor DHT22
+    
+    weather يُحسب تلقائياً من ambient_temperature
+    """
     if HydrationSession.objects.filter(user=request.user, is_active=True).exists():
         return Response({"error": "You already have an active session"}, status=400)
 
@@ -72,8 +84,26 @@ def start_session(request):
     if not activity:
         return Response({"error": "activity_level is required"}, status=400)
 
-    session = HydrationSession.objects.create(user=request.user, activity_level=activity)
-    return Response({"message": "Session started", "session_id": session.id}, status=201)
+    ambient_temp = request.data.get("ambient_temperature")
+    ambient_hum  = request.data.get("ambient_humidity")
+
+    # تحويل التمبراتشر إلى weather category
+    weather = temperature_to_weather(ambient_temp)
+
+    session = HydrationSession.objects.create(
+        user=request.user,
+        activity_level=activity,
+        weather=weather,
+        ambient_temperature=ambient_temp,
+        ambient_humidity=ambient_hum
+    )
+
+    return Response({
+        "message": "Session started",
+        "session_id": session.id,
+        "weather": weather,
+        "activity_level": activity
+    }, status=201)
 
 
 @api_view(['POST'])
@@ -102,39 +132,59 @@ def log_water(request):
     serializer = WaterLogSerializer(data=request.data)
     if serializer.is_valid():
         WaterLog.objects.create(session=session, amount=serializer.validated_data['amount'])
-        return Response({"message": "Water logged successfully"}, status=201)
+        total = sum(log.amount for log in session.logs.all())
+        return Response({
+            "message": "Water logged successfully",
+            "total_consumed_ml": total
+        }, status=201)
     return Response(serializer.errors, status=400)
 
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def get_current_session(request):
+    """
+    Returns the active session, or {active_session: null} if none.
+    """
     session = HydrationSession.objects.filter(user=request.user, is_active=True).first()
     if not session:
-        return Response({"error": "No active session found"}, status=400)
+        return Response({"active_session": None}, status=200)
     return Response(HydrationSessionSerializer(session).data)
 
 
-# ======================================================
+# ═══════════════════════════════════════════════════════════════════════════
 # BODY AI
-# ======================================================
+# ═══════════════════════════════════════════════════════════════════════════
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def analyze_body_hydration(request):
+    """
+    Body analysis — يأخذ كل البيانات تلقائياً من session + profile.
+    Flutter يرسل request فارغ: {}
+    """
     profile, _ = UserProfile.objects.get_or_create(user=request.user)
 
+    # 1️⃣ Validate profile
     if profile.age is None or profile.weight is None or profile.gender is None:
-        return Response({"error": "Please complete your profile first (age, weight, gender)"}, status=400)
+        return Response(
+            {"error": "Please complete your profile first (age, weight, gender)"},
+            status=400
+        )
 
-    serializer = BodyHydrationInputSerializer(data=request.data)
-    if not serializer.is_valid():
-        return Response(serializer.errors, status=400)
+    # 2️⃣ Get active session
+    session = HydrationSession.objects.filter(user=request.user, is_active=True).first()
+    if not session:
+        return Response(
+            {"error": "No active session found. Please start a session first."},
+            status=400
+        )
 
-    data             = serializer.validated_data
-    physical_activity = data['physical_activity']
-    water_consumed   = data['water_consumed_today']
-    weather          = data['weather']
+    # 3️⃣ Pull data from session
+    physical_activity = session.activity_level
+    weather           = session.weather
+    water_consumed    = sum(log.amount for log in session.logs.all())
 
+    # 4️⃣ Calculate recommended goal
     recommended_goal = calculate_water_goal(
         weight=profile.weight,
         age=profile.age,
@@ -143,7 +193,14 @@ def analyze_body_hydration(request):
         weather=weather
     )
 
-    predicted_level = predict_hydration(
+    # 5️⃣ Calculate Body Hydration % (water-based)
+    body_percentage = calculate_body_percentage(water_consumed, recommended_goal)
+
+    # 6️⃣ Get final label from percentage (not from AI model for body)
+    predicted_level = body_status_from_percentage(body_percentage)
+
+    # 7️⃣ Run AI for confidence score (reference only)
+    _, body_confidence = predict_hydration(
         age=profile.age,
         weight=profile.weight,
         gender=profile.gender,
@@ -154,6 +211,7 @@ def analyze_body_hydration(request):
 
     remaining = max(recommended_goal - water_consumed, 0)
 
+    # 8️⃣ Save record
     record = BodyHydrationRecord.objects.create(
         user=request.user,
         physical_activity=physical_activity,
@@ -161,15 +219,22 @@ def analyze_body_hydration(request):
         weather=weather,
         recommended_water_goal_ml=recommended_goal,
         remaining_water_ml=remaining,
-        predicted_hydration_level=predicted_level
+        predicted_hydration_level=predicted_level,
+        hydration_percentage=body_percentage
     )
 
     return Response({
-        "record_id":                record.id,
+        "record_id":                 record.id,
         "predicted_hydration_level": predicted_level,
+        "hydration_percentage":      body_percentage,
+        "ai_confidence":             body_confidence,
         "recommended_water_goal_ml": recommended_goal,
         "water_consumed_today_ml":   water_consumed,
-        "remaining_water_ml":        remaining
+        "remaining_water_ml":        remaining,
+        "session_info": {
+            "activity_level": physical_activity,
+            "weather": weather
+        }
     }, status=201)
 
 
@@ -187,29 +252,38 @@ def body_dashboard(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def body_history(request):
-    records = BodyHydrationRecord.objects.filter(user=request.user)
+    records = BodyHydrationRecord.objects.filter(user=request.user)[:30]
     return Response(BodyHydrationRecordSerializer(records, many=True).data)
 
 
-# ======================================================
+# ═══════════════════════════════════════════════════════════════════════════
 # SKIN AI
-# ======================================================
+# ═══════════════════════════════════════════════════════════════════════════
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def analyze_skin(request):
+    """
+    Skin analysis — Flutter يرسل بيانات السوار.
+    Time_of_Day يُحسب تلقائياً.
+    """
     serializer = SkinHydrationInputSerializer(data=request.data)
     if not serializer.is_valid():
         return Response(serializer.errors, status=400)
 
     data = serializer.validated_data
 
-    result = predict_skin_hydration(
+    # Auto Time_of_Day
+    now = datetime.now()
+    time_of_day = get_time_of_day()
+
+    # AI prediction
+    status, confidence, skin_percentage = predict_skin_hydration(
         electrical_capacitance = data['Electrical_Capacitance'],
         skin_temperature       = data['Skin_Temperature'],
         skin_conductance       = data['Skin_Conductance'],
         ambient_humidity       = data['Ambient_Humidity'],
         ambient_temperature    = data['Ambient_Temperature'],
-        time_of_day            = data['Time_of_Day']
+        time_of_day            = time_of_day
     )
 
     record = SkinHydrationRecord.objects.create(
@@ -219,78 +293,95 @@ def analyze_skin(request):
         skin_conductance       = data['Skin_Conductance'],
         ambient_humidity       = data['Ambient_Humidity'],
         ambient_temperature    = data['Ambient_Temperature'],
-        time_of_day            = data['Time_of_Day'],
-        predicted_hydration_level = result
+        time_of_day            = time_of_day,
+        predicted_hydration_level = status,
+        hydration_percentage   = skin_percentage
     )
 
-    return Response({"record_id": record.id, "skin_status": result}, status=201)
+    return Response({
+        "record_id":            record.id,
+        "skin_status":          status,
+        "hydration_percentage": skin_percentage,
+        "ai_confidence":        confidence
+    }, status=201)
 
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def skin_history(request):
-    records = SkinHydrationRecord.objects.filter(user=request.user)
+    records = SkinHydrationRecord.objects.filter(user=request.user)[:30]
     return Response(SkinHydrationRecordSerializer(records, many=True).data)
 
 
-# ======================================================
-# FINAL (Body + Skin)
-# ======================================================
+# ═══════════════════════════════════════════════════════════════════════════
+# FINAL (Body + Skin Fusion)
+# ═══════════════════════════════════════════════════════════════════════════
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def final_status(request):
+    """
+    Fusion analysis — body من session + skin من request.
+    """
     profile, _ = UserProfile.objects.get_or_create(user=request.user)
 
     if profile.age is None or profile.weight is None or profile.gender is None:
         return Response({"error": "Please complete your profile first"}, status=400)
 
-    body_serializer = BodyHydrationInputSerializer(data=request.data)
-    if not body_serializer.is_valid():
-        return Response(body_serializer.errors, status=400)
+    # ── Body: من session ──
+    session = HydrationSession.objects.filter(user=request.user, is_active=True).first()
+    if not session:
+        return Response({"error": "No active session found"}, status=400)
 
+    physical_activity = session.activity_level
+    weather           = session.weather
+    water_consumed    = sum(log.amount for log in session.logs.all())
+
+    # ── Skin: من request ──
     skin_serializer = SkinHydrationInputSerializer(data=request.data)
     if not skin_serializer.is_valid():
         return Response(skin_serializer.errors, status=400)
-
-    body_data = body_serializer.validated_data
     skin_data = skin_serializer.validated_data
 
+    # Auto Time_of_Day
+    now = datetime.now()
+    time_of_day = round(now.hour + now.minute / 60.0, 2)
+
+    # ── BODY prediction ──
     recommended_goal = calculate_water_goal(
-        weight=profile.weight,
-        age=profile.age,
-        gender=profile.gender,
-        activity=body_data['physical_activity'],
-        weather=body_data['weather']
+        weight=profile.weight, age=profile.age, gender=profile.gender,
+        activity=physical_activity, weather=weather
     )
 
-    body_status = predict_hydration(
-        age=profile.age,
-        weight=profile.weight,
-        gender=profile.gender,
-        activity=body_data['physical_activity'],
-        weather=body_data['weather'],
-        water_consumed_liters=body_data['water_consumed_today'] / 1000
+    body_percentage = calculate_body_percentage(water_consumed, recommended_goal)
+    body_status     = body_status_from_percentage(body_percentage)
+
+    _, body_confidence = predict_hydration(
+        age=profile.age, weight=profile.weight, gender=profile.gender,
+        activity=physical_activity, weather=weather,
+        water_consumed_liters=water_consumed / 1000
     )
 
-    remaining = max(recommended_goal - body_data['water_consumed_today'], 0)
+    remaining = max(recommended_goal - water_consumed, 0)
 
     body_record = BodyHydrationRecord.objects.create(
         user=request.user,
-        physical_activity=body_data['physical_activity'],
-        water_consumed_today=body_data['water_consumed_today'],
-        weather=body_data['weather'],
+        physical_activity=physical_activity,
+        water_consumed_today=water_consumed,
+        weather=weather,
         recommended_water_goal_ml=recommended_goal,
         remaining_water_ml=remaining,
-        predicted_hydration_level=body_status
+        predicted_hydration_level=body_status,
+        hydration_percentage=body_percentage
     )
 
-    skin_status = predict_skin_hydration(
+    # ── SKIN prediction ──
+    skin_status, skin_confidence, skin_percentage = predict_skin_hydration(
         electrical_capacitance = skin_data['Electrical_Capacitance'],
         skin_temperature       = skin_data['Skin_Temperature'],
         skin_conductance       = skin_data['Skin_Conductance'],
         ambient_humidity       = skin_data['Ambient_Humidity'],
         ambient_temperature    = skin_data['Ambient_Temperature'],
-        time_of_day            = skin_data['Time_of_Day']
+        time_of_day            = time_of_day
     )
 
     skin_record = SkinHydrationRecord.objects.create(
@@ -300,34 +391,43 @@ def final_status(request):
         skin_conductance          = skin_data['Skin_Conductance'],
         ambient_humidity          = skin_data['Ambient_Humidity'],
         ambient_temperature       = skin_data['Ambient_Temperature'],
-        time_of_day               = skin_data['Time_of_Day'],
-        predicted_hydration_level = skin_status
+        time_of_day               = time_of_day,
+        predicted_hydration_level = skin_status,
+        hydration_percentage      = skin_percentage
     )
 
-    final_result = final_hydration_status(body_status, skin_status)
-    advice       = get_advice(final_result)
+    # ── FUSION ──
+    final_result      = final_hydration_status(body_status, skin_status)
+    final_pct         = calculate_final_percentage(body_percentage, skin_percentage)
+    advice            = get_advice(final_result, final_pct)
 
     final_record = FinalHydrationRecord.objects.create(
         user=request.user,
         body_record=body_record,
         skin_record=skin_record,
         final_status=final_result,
+        final_percentage=final_pct,
         advice=advice
     )
 
     return Response({
-        "final_record_id":  final_record.id,
-        "body_status":      body_status,
-        "skin_status":      skin_status,
-        "final_status":     final_result,
-        "advice":           advice,
-        "vibration":        final_result == "Dehydrated",
-        "remaining_water_ml": remaining
+        "final_record_id":      final_record.id,
+        "body_status":          body_status,
+        "body_percentage":      body_percentage,
+        "body_confidence":      body_confidence,
+        "skin_status":          skin_status,
+        "skin_percentage":      skin_percentage,
+        "skin_confidence":      skin_confidence,
+        "final_status":         final_result,
+        "final_percentage":     final_pct,
+        "advice":               advice,
+        "vibration":            final_result == "Dehydrated",
+        "remaining_water_ml":   remaining,
     }, status=201)
 
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def final_history(request):
-    records = FinalHydrationRecord.objects.filter(user=request.user)
+    records = FinalHydrationRecord.objects.filter(user=request.user)[:30]
     return Response(FinalHydrationRecordSerializer(records, many=True).data)

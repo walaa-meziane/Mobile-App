@@ -15,6 +15,8 @@ import 'features/bracelet/bracelet_screen.dart';
 import 'features/profile/profile_screen.dart';
 import 'features/settings/settings_screen.dart';
 
+import 'core/providers/theme_provider.dart';
+
 void main() {
   runApp(const SmartHydrationApp());
 }
@@ -29,28 +31,35 @@ class SmartHydrationApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => AuthProvider()),
         ChangeNotifierProvider(create: (_) => HydrationProvider()),
         ChangeNotifierProvider(create: (_) => BleProvider()),
+        ChangeNotifierProvider(create: (_) => ThemeProvider()),
       ],
-      child: MaterialApp(
-        debugShowCheckedModeBanner: false,
-        title: 'Smart Hydration',
-        theme: buildAppTheme(),
-        initialRoute: '/',
-        routes: {
-          '/':          (_) => const SplashScreen(),
-          '/auth':      (_) => const AuthScreen(),
-          '/home':      (_) => const MainShell(),
-          '/hydration': (_) => const HydrationScreen(),
-          '/history':   (_) => const HistoryScreen(),
-          '/bracelet':  (_) => const BraceletScreen(),
-          '/profile':   (_) => const ProfileScreen(),
-          '/settings':  (_) => const SettingsScreen(),
+      child: Consumer<ThemeProvider>(
+        builder: (context, themeProvider, _) {
+          return MaterialApp(
+            debugShowCheckedModeBanner: false,
+            title: 'Smart Hydration',
+            theme: buildLightTheme(),
+            darkTheme: buildDarkTheme(),
+            themeMode: themeProvider.themeMode,
+            initialRoute: '/',
+            routes: {
+              '/':          (_) => const SplashScreen(),
+              '/auth':      (_) => const AuthScreen(),
+              '/home':      (_) => const MainShell(),
+              '/hydration': (_) => const HydrationScreen(),
+              '/history':   (_) => const HistoryScreen(),
+              '/bracelet':  (_) => const BraceletScreen(),
+              '/profile':   (_) => const ProfileScreen(),
+              '/settings':  (_) => const SettingsScreen(),
+            },
+          );
         },
       ),
     );
   }
 }
 
-// ── MAIN SHELL WITH BOTTOM NAV ────────────────────────────────────────────────
+// ───────────────── MAIN SHELL ─────────────────
 
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
@@ -64,18 +73,18 @@ class _MainShellState extends State<MainShell> {
 
   final List<Widget> _pages = const [
     HomeScreen(),
-    HydrationScreen(),
     HistoryScreen(),
-    BraceletScreen(),
+    HydrationScreen(),
     ProfileScreen(),
+    SettingsScreen(),
   ];
 
   final List<_NavItem> _navItems = const [
-    _NavItem(icon: Icons.home_rounded,         label: 'Home'),
-    _NavItem(icon: Icons.biotech_rounded,      label: 'Analysis'),
-    _NavItem(icon: Icons.history_rounded,      label: 'History'),
-    _NavItem(icon: Icons.watch_rounded,        label: 'Bracelet'),
-    _NavItem(icon: Icons.person_rounded,       label: 'Profile'),
+    _NavItem(icon: Icons.home_rounded,        label: 'Home'),
+    _NavItem(icon: Icons.bar_chart_rounded,   label: 'History'),
+    _NavItem(icon: Icons.play_arrow_rounded,  label: 'START'),
+    _NavItem(icon: Icons.person_rounded,      label: 'Profile'),
+    _NavItem(icon: Icons.settings_rounded,    label: 'Settings'),
   ];
 
   @override
@@ -86,59 +95,113 @@ class _MainShellState extends State<MainShell> {
         children: _pages,
       ),
       bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          color: AppColors.surface,
-          border: Border(top: BorderSide(color: AppColors.border, width: 0.5)),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceOf(context),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.08),
+              blurRadius: 20,
+              offset: const Offset(0, -4),
+            ),
+          ],
+          border: Border(
+            top: BorderSide(
+              color: AppColors.borderOf(context),
+              width: 0.5,
+            ),
+          ),
         ),
         child: SafeArea(
           child: SizedBox(
-            height: 64,
+            height: 80,
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: List.generate(_navItems.length, (i) {
                 final selected = i == _currentIndex;
+                final isCenter = i == 2;
+
                 return Expanded(
                   child: GestureDetector(
                     onTap: () => setState(() => _currentIndex = i),
                     behavior: HitTestBehavior.opaque,
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          AnimatedContainer(
-                            duration: const Duration(milliseconds: 200),
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: selected
-                                  ? AppColors.primary.withValues(alpha: 0.15)
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Icon(
-                              _navItems[i].icon,
-                              size: 22,
-                              color: selected
-                                  ? AppColors.primary
-                                  : AppColors.textMuted,
-                            ),
+                    child: isCenter
+                        ? // ── زر START الدائري ──
+                          Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Container(
+                                width: 58,
+                                height: 58,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: AppColors.primary,
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: AppColors.primary
+                                          .withValues(alpha: 0.45),
+                                      blurRadius: 18,
+                                      spreadRadius: 2,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
+                                ),
+                                child: const Icon(
+                                  Icons.play_arrow_rounded,
+                                  color: Colors.white,
+                                  size: 32,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'START',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primary,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ],
+                          )
+                        : // ── باقي الأيقونات ──
+                          Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              AnimatedContainer(
+                                duration: const Duration(milliseconds: 200),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: selected
+                                      ? AppColors.primary.withValues(alpha: 0.12)
+                                      : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Icon(
+                                  _navItems[i].icon,
+                                  size: 22,
+                                  color: selected
+                                      ? AppColors.primary
+                                      : AppColors.textMutedOf(context),
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                _navItems[i].label,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: selected
+                                      ? FontWeight.w600
+                                      : FontWeight.normal,
+                                  color: selected
+                                      ? AppColors.primary
+                                      : AppColors.textMutedOf(context),
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            _navItems[i].label,
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: selected
-                                  ? FontWeight.w600
-                                  : FontWeight.normal,
-                              color: selected
-                                  ? AppColors.primary
-                                  : AppColors.textMuted,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                   ),
                 );
               }),
@@ -150,8 +213,14 @@ class _MainShellState extends State<MainShell> {
   }
 }
 
+// ───────────────── NAV ITEM ─────────────────
+
 class _NavItem {
   final IconData icon;
   final String label;
-  const _NavItem({required this.icon, required this.label});
+
+  const _NavItem({
+    required this.icon,
+    required this.label,
+  });
 }

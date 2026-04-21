@@ -1,5 +1,3 @@
-// Models for hydration data matching the Django REST API responses.
-
 // ── WATER LOG ─────────────────────────────────────────────────────────────────
 
 class WaterLog {
@@ -21,6 +19,10 @@ class WaterLog {
 class HydrationSession {
   final int id;
   final String activityLevel;
+  final String weather;           // ← جديد
+  final double? ambientTemperature; // ← جديد
+  final double? ambientHumidity;    // ← جديد
+  final double totalConsumedMl;   // ← جديد (من total_consumed_ml)
   final DateTime startTime;
   final DateTime? endTime;
   final double? totalConsumed;
@@ -30,6 +32,10 @@ class HydrationSession {
   const HydrationSession({
     required this.id,
     required this.activityLevel,
+    required this.weather,
+    this.ambientTemperature,
+    this.ambientHumidity,
+    required this.totalConsumedMl,
     required this.startTime,
     this.endTime,
     this.totalConsumed,
@@ -39,7 +45,11 @@ class HydrationSession {
 
   factory HydrationSession.fromJson(Map<String, dynamic> j) => HydrationSession(
         id: j['id'],
-        activityLevel: j['activity_level'],
+        activityLevel: j['activity_level'] ?? 'Moderate',
+        weather: j['weather'] ?? 'Normal',
+        ambientTemperature: (j['ambient_temperature'] as num?)?.toDouble(),
+        ambientHumidity: (j['ambient_humidity'] as num?)?.toDouble(),
+        totalConsumedMl: (j['total_consumed_ml'] as num?)?.toDouble() ?? 0.0,
         startTime: DateTime.parse(j['start_time']),
         endTime: j['end_time'] != null ? DateTime.parse(j['end_time']) : null,
         totalConsumed: (j['total_consumed'] as num?)?.toDouble(),
@@ -48,6 +58,10 @@ class HydrationSession {
             .map((e) => WaterLog.fromJson(e))
             .toList(),
       );
+
+  // مجموع الماء من الـ logs
+  double get waterConsumedMl =>
+      logs.fold(0.0, (sum, log) => sum + log.amount);
 }
 
 // ── BODY HYDRATION RECORD ─────────────────────────────────────────────────────
@@ -60,6 +74,7 @@ class BodyHydrationRecord {
   final double recommendedWaterGoalMl;
   final double remainingWaterMl;
   final String predictedHydrationLevel;
+  final double hydrationPercentage; // ← جديد
   final DateTime createdAt;
 
   const BodyHydrationRecord({
@@ -70,19 +85,22 @@ class BodyHydrationRecord {
     required this.recommendedWaterGoalMl,
     required this.remainingWaterMl,
     required this.predictedHydrationLevel,
+    required this.hydrationPercentage,
     required this.createdAt,
   });
 
   factory BodyHydrationRecord.fromJson(Map<String, dynamic> j) =>
       BodyHydrationRecord(
         id: j['id'],
-        physicalActivity: j['physical_activity'],
+        physicalActivity: j['physical_activity'] ?? '',
         waterConsumedToday: (j['water_consumed_today'] as num).toDouble(),
-        weather: j['weather'],
+        weather: j['weather'] ?? 'Normal',
         recommendedWaterGoalMl:
             (j['recommended_water_goal_ml'] as num).toDouble(),
         remainingWaterMl: (j['remaining_water_ml'] as num).toDouble(),
-        predictedHydrationLevel: j['predicted_hydration_level'],
+        predictedHydrationLevel: j['predicted_hydration_level'] ?? '',
+        hydrationPercentage:
+            (j['hydration_percentage'] as num?)?.toDouble() ?? 0.0,
         createdAt: DateTime.parse(j['created_at']),
       );
 }
@@ -98,6 +116,7 @@ class SkinHydrationRecord {
   final double? ambientTemperature;
   final double? timeOfDay;
   final String predictedHydrationLevel;
+  final double hydrationPercentage; // ← جديد
   final DateTime createdAt;
 
   const SkinHydrationRecord({
@@ -109,6 +128,7 @@ class SkinHydrationRecord {
     this.ambientTemperature,
     this.timeOfDay,
     required this.predictedHydrationLevel,
+    required this.hydrationPercentage,
     required this.createdAt,
   });
 
@@ -122,7 +142,9 @@ class SkinHydrationRecord {
         ambientHumidity: (j['ambient_humidity'] as num?)?.toDouble(),
         ambientTemperature: (j['ambient_temperature'] as num?)?.toDouble(),
         timeOfDay: (j['time_of_day'] as num?)?.toDouble(),
-        predictedHydrationLevel: j['predicted_hydration_level'],
+        predictedHydrationLevel: j['predicted_hydration_level'] ?? '',
+        hydrationPercentage:
+            (j['hydration_percentage'] as num?)?.toDouble() ?? 0.0,
         createdAt: DateTime.parse(j['created_at']),
       );
 }
@@ -134,6 +156,7 @@ class FinalHydrationRecord {
   final BodyHydrationRecord? bodyRecord;
   final SkinHydrationRecord? skinRecord;
   final String finalStatus;
+  final double finalPercentage; // ← جديد
   final String advice;
   final DateTime createdAt;
 
@@ -142,6 +165,7 @@ class FinalHydrationRecord {
     this.bodyRecord,
     this.skinRecord,
     required this.finalStatus,
+    required this.finalPercentage,
     required this.advice,
     required this.createdAt,
   });
@@ -155,18 +179,25 @@ class FinalHydrationRecord {
         skinRecord: j['skin_record'] != null
             ? SkinHydrationRecord.fromJson(j['skin_record'])
             : null,
-        finalStatus: j['final_status'],
-        advice: j['advice'],
+        finalStatus: j['final_status'] ?? '',
+        finalPercentage:
+            (j['final_percentage'] as num?)?.toDouble() ?? 0.0,
+        advice: j['advice'] ?? '',
         createdAt: DateTime.parse(j['created_at']),
       );
 }
 
-// ── ANALYSIS RESULT (transient) ──────────────────────────────────────────────
+// ── ANALYSIS RESULT ───────────────────────────────────────────────────────────
 
 class AnalysisResult {
   final String bodyStatus;
+  final double bodyPercentage;   // ← Water-based %
+  final double bodyConfidence;   // ← AI confidence
   final String skinStatus;
+  final double skinPercentage;   // ← AI Probability %
+  final double skinConfidence;
   final String finalStatus;
+  final double finalPercentage;  // ← متوسط Body + Skin
   final String advice;
   final bool vibrate;
   final double remainingWaterMl;
@@ -174,8 +205,13 @@ class AnalysisResult {
 
   const AnalysisResult({
     required this.bodyStatus,
+    required this.bodyPercentage,
+    required this.bodyConfidence,
     required this.skinStatus,
+    required this.skinPercentage,
+    required this.skinConfidence,
     required this.finalStatus,
+    required this.finalPercentage,
     required this.advice,
     required this.vibrate,
     required this.remainingWaterMl,
@@ -184,12 +220,18 @@ class AnalysisResult {
 
   factory AnalysisResult.fromJson(Map<String, dynamic> j) => AnalysisResult(
         bodyStatus: j['body_status'] ?? '',
+        bodyPercentage: (j['body_percentage'] as num?)?.toDouble() ?? 0.0,
+        bodyConfidence: (j['body_confidence'] as num?)?.toDouble() ?? 0.0,
         skinStatus: j['skin_status'] ?? '',
+        skinPercentage: (j['skin_percentage'] as num?)?.toDouble() ?? 0.0,
+        skinConfidence: (j['skin_confidence'] as num?)?.toDouble() ?? 0.0,
         finalStatus: j['final_status'] ?? '',
+        finalPercentage: (j['final_percentage'] as num?)?.toDouble() ?? 0.0,
         advice: j['advice'] ?? '',
         vibrate: j['vibration'] ?? false,
-        remainingWaterMl: (j['remaining_water_ml'] as num?)?.toDouble() ?? 0,
+        remainingWaterMl:
+            (j['remaining_water_ml'] as num?)?.toDouble() ?? 0.0,
         recommendedGoalMl:
-            (j['recommended_water_goal_ml'] as num?)?.toDouble() ?? 0,
+            (j['recommended_water_goal_ml'] as num?)?.toDouble() ?? 0.0,
       );
 }

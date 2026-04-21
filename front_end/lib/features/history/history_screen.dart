@@ -35,17 +35,26 @@ class _HistoryScreenState extends State<HistoryScreen>
   @override
   Widget build(BuildContext context) {
     final hydration = context.watch<HydrationProvider>();
+    final primary   = AppColors.primaryOf(context);
 
     return Scaffold(
+      backgroundColor: AppColors.backgroundOf(context),
       appBar: AppBar(
-        title: const Text('History',
-            style: TextStyle(fontWeight: FontWeight.bold)),
+        backgroundColor: AppColors.surfaceOf(context),
+        elevation: 0,
+        title: Text(
+          'History',
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            color: AppColors.textPrimaryOf(context),
+          ),
+        ),
         bottom: TabBar(
           controller: _tab,
-          indicatorColor: AppColors.primary,
+          indicatorColor: primary,
           indicatorWeight: 3,
-          labelColor: AppColors.primary,
-          unselectedLabelColor: AppColors.textMuted,
+          labelColor: primary,
+          unselectedLabelColor: AppColors.textMutedOf(context),
           tabs: const [
             Tab(text: 'Final'),
             Tab(text: 'Body'),
@@ -54,10 +63,11 @@ class _HistoryScreenState extends State<HistoryScreen>
         ),
       ),
       body: hydration.isLoading
-          ? const Center(
+          ? Center(
               child: CircularProgressIndicator(
-                  valueColor:
-                      AlwaysStoppedAnimation(AppColors.primary)))
+                valueColor: AlwaysStoppedAnimation(primary),
+              ),
+            )
           : TabBarView(
               controller: _tab,
               children: [
@@ -70,7 +80,9 @@ class _HistoryScreenState extends State<HistoryScreen>
   }
 }
 
-// ── FINAL HISTORY ─────────────────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════
+// FINAL HISTORY TAB
+// ═══════════════════════════════════════════════════════════════════════════
 
 class _FinalHistoryTab extends StatelessWidget {
   final List<FinalHydrationRecord> records;
@@ -78,8 +90,9 @@ class _FinalHistoryTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (records.isEmpty) return const _EmptyState(label: 'No analysis records yet.');
-
+    if (records.isEmpty) {
+      return const _EmptyState(label: 'No analysis records yet.');
+    }
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
@@ -102,14 +115,17 @@ class _FinalRecordCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = statusColor(record.finalStatus);
+
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.card,
+        color: AppColors.cardOf(context),
         borderRadius: BorderRadius.circular(18),
-        border:
-            Border.all(color: color.withValues(alpha: 0.25), width: 0.8),
+        border: Border.all(
+          color: color.withValues(alpha: 0.25),
+          width: 0.8,
+        ),
       ),
       child: Row(
         children: [
@@ -120,8 +136,11 @@ class _FinalRecordCard extends StatelessWidget {
               color: color.withValues(alpha: 0.15),
               shape: BoxShape.circle,
             ),
-            child: Icon(statusIcon(record.finalStatus),
-                size: 22, color: color),
+            child: Icon(
+              statusIcon(record.finalStatus),
+              size: 22,
+              color: color,
+            ),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -136,13 +155,40 @@ class _FinalRecordCard extends StatelessWidget {
                     color: color,
                   ),
                 ),
+                const SizedBox(height: 2),
                 Text(
                   record.advice,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      color: AppColors.textMuted, fontSize: 12),
+                  style: TextStyle(
+                    color: AppColors.textMutedOf(context),
+                    fontSize: 12,
+                  ),
                 ),
+                // Final percentage badge
+                if (record.finalPercentage > 0) ...[
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: color.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          '${record.finalPercentage.toStringAsFixed(0)}%',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: color,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -150,8 +196,10 @@ class _FinalRecordCard extends StatelessWidget {
           Text(
             DateFormat('MMM d\nHH:mm').format(record.createdAt.toLocal()),
             textAlign: TextAlign.right,
-            style: const TextStyle(
-                color: AppColors.textMuted, fontSize: 11),
+            style: TextStyle(
+              color: AppColors.textMutedOf(context),
+              fontSize: 11,
+            ),
           ),
         ],
       ),
@@ -159,7 +207,9 @@ class _FinalRecordCard extends StatelessWidget {
   }
 }
 
-// ── BODY HISTORY ──────────────────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════
+// BODY HISTORY TAB
+// ═══════════════════════════════════════════════════════════════════════════
 
 class _BodyHistoryTab extends StatelessWidget {
   final List<BodyHydrationRecord> records;
@@ -167,8 +217,9 @@ class _BodyHistoryTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (records.isEmpty) { return const _EmptyState(label: 'No body analysis records yet.'); }
-
+    if (records.isEmpty) {
+      return const _EmptyState(label: 'No body analysis records yet.');
+    }
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
@@ -187,7 +238,7 @@ class _BodyRecordCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = statusColor(record.predictedHydrationLevel);
-    final pct = record.recommendedWaterGoalMl > 0
+    final pct   = record.recommendedWaterGoalMl > 0
         ? (record.waterConsumedToday / record.recommendedWaterGoalMl)
             .clamp(0.0, 1.0)
         : 0.0;
@@ -196,33 +247,53 @@ class _BodyRecordCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.card,
+        color: AppColors.cardOf(context),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border, width: 0.5),
+        border: Border.all(
+          color: AppColors.borderOf(context),
+          width: 0.5,
+        ),
       ),
       child: Column(
         children: [
           Row(
             children: [
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: color.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: Text(record.predictedHydrationLevel,
-                    style: TextStyle(
-                        color: color,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12)),
+                child: Text(
+                  record.predictedHydrationLevel,
+                  style: TextStyle(
+                    color: color,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                  ),
+                ),
               ),
+              // Hydration percentage
+              if (record.hydrationPercentage > 0) ...[
+                const SizedBox(width: 8),
+                Text(
+                  '${record.hydrationPercentage.toStringAsFixed(0)}%',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: color,
+                  ),
+                ),
+              ],
               const Spacer(),
               Text(
                 DateFormat('MMM d, HH:mm')
                     .format(record.createdAt.toLocal()),
-                style: const TextStyle(
-                    color: AppColors.textMuted, fontSize: 11),
+                style: TextStyle(
+                  color: AppColors.textMutedOf(context),
+                  fontSize: 11,
+                ),
               ),
             ],
           ),
@@ -236,18 +307,22 @@ class _BodyRecordCard extends StatelessWidget {
                     Text(
                       '${record.waterConsumedToday.toStringAsFixed(0)} / '
                       '${record.recommendedWaterGoalMl.toStringAsFixed(0)} ml',
-                      style: const TextStyle(
-                          color: AppColors.textPrimary,
-                          fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                        color: AppColors.textPrimaryOf(context),
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                      ),
                     ),
                     const SizedBox(height: 6),
-                    LinearProgressIndicator(
-                      value: pct.toDouble(),
-                      minHeight: 6,
-                      backgroundColor: AppColors.border,
-                      valueColor:
-                          AlwaysStoppedAnimation<Color>(color),
+                    ClipRRect(
                       borderRadius: BorderRadius.circular(8),
+                      child: LinearProgressIndicator(
+                        value: pct.toDouble(),
+                        minHeight: 6,
+                        backgroundColor:
+                            AppColors.borderOf(context),
+                        valueColor: AlwaysStoppedAnimation<Color>(color),
+                      ),
                     ),
                   ],
                 ),
@@ -256,12 +331,41 @@ class _BodyRecordCard extends StatelessWidget {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Text(record.weather,
-                      style: const TextStyle(
-                          color: AppColors.textMuted, fontSize: 12)),
-                  Text(record.physicalActivity,
-                      style: const TextStyle(
-                          color: AppColors.textMuted, fontSize: 12)),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.wb_sunny_rounded,
+                        size: 12,
+                        color: AppColors.textMutedOf(context),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        record.weather,
+                        style: TextStyle(
+                          color: AppColors.textMutedOf(context),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.directions_run_rounded,
+                        size: 12,
+                        color: AppColors.textMutedOf(context),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        record.physicalActivity,
+                        style: TextStyle(
+                          color: AppColors.textMutedOf(context),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ],
@@ -272,7 +376,9 @@ class _BodyRecordCard extends StatelessWidget {
   }
 }
 
-// ── SKIN HISTORY ──────────────────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════
+// SKIN HISTORY TAB
+// ═══════════════════════════════════════════════════════════════════════════
 
 class _SkinHistoryTab extends StatelessWidget {
   final List<SkinHydrationRecord> records;
@@ -280,13 +386,16 @@ class _SkinHistoryTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (records.isEmpty) { return const _EmptyState(label: 'No skin analysis records yet.'); }
-
+    if (records.isEmpty) {
+      return const _EmptyState(label: 'No skin analysis records yet.');
+    }
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
         _StatusChart(
-          data: records.map((r) => r.predictedHydrationLevel).toList(),
+          data: records
+              .map((r) => r.predictedHydrationLevel)
+              .toList(),
           dates: records.map((r) => r.createdAt).toList(),
           title: 'Skin Hydration Over Time',
         ),
@@ -304,41 +413,90 @@ class _SkinRecordCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = statusColor(record.predictedHydrationLevel);
+
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.card,
+        color: AppColors.cardOf(context),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border, width: 0.5),
+        border: Border.all(
+          color: AppColors.borderOf(context),
+          width: 0.5,
+        ),
       ),
       child: Row(
         children: [
-          Icon(statusIcon(record.predictedHydrationLevel),
-              size: 28, color: color),
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              statusIcon(record.predictedHydrationLevel),
+              size: 22,
+              color: color,
+            ),
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(record.predictedHydrationLevel,
-                    style: TextStyle(
-                        color: color, fontWeight: FontWeight.bold)),
+                Row(
+                  children: [
+                    Text(
+                      record.predictedHydrationLevel,
+                      style: TextStyle(
+                        color: color,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                    ),
+                    if (record.hydrationPercentage > 0) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: color.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          '${record.hydrationPercentage.toStringAsFixed(0)}%',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: color,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 4),
                 if (record.skinTemperature != null)
                   Text(
                     'Skin: ${record.skinTemperature!.toStringAsFixed(1)}°C  '
                     'Cap: ${record.electricalCapacitance?.toStringAsFixed(1)} pF',
-                    style: const TextStyle(
-                        color: AppColors.textMuted, fontSize: 12),
+                    style: TextStyle(
+                      color: AppColors.textMutedOf(context),
+                      fontSize: 12,
+                    ),
                   ),
               ],
             ),
           ),
+          const SizedBox(width: 8),
           Text(
             DateFormat('MMM d\nHH:mm').format(record.createdAt.toLocal()),
             textAlign: TextAlign.right,
-            style:
-                const TextStyle(color: AppColors.textMuted, fontSize: 11),
+            style: TextStyle(
+              color: AppColors.textMutedOf(context),
+              fontSize: 11,
+            ),
           ),
         ],
       ),
@@ -346,7 +504,9 @@ class _SkinRecordCard extends StatelessWidget {
   }
 }
 
-// ── CHARTS ────────────────────────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════
+// CHARTS
+// ═══════════════════════════════════════════════════════════════════════════
 
 class _StatusChart extends StatelessWidget {
   final List<String> data;
@@ -368,26 +528,35 @@ class _StatusChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (data.isEmpty) return const SizedBox.shrink();
-    final spots = List.generate(
+
+    final primary = AppColors.primaryOf(context);
+    final spots   = List.generate(
       data.length,
       (i) => FlSpot(i.toDouble(), _statusToY(data[i])),
     );
+
     return Container(
       height: 180,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.card,
+        color: AppColors.cardOf(context),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.border, width: 0.5),
+        border: Border.all(
+          color: AppColors.borderOf(context),
+          width: 0.5,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title,
-              style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13,
-                  color: AppColors.textPrimary)),
+          Text(
+            title,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 13,
+              color: AppColors.textPrimaryOf(context),
+            ),
+          ),
           const SizedBox(height: 12),
           Expanded(
             child: LineChart(
@@ -401,26 +570,45 @@ class _StatusChart extends StatelessWidget {
                     sideTitles: SideTitles(
                       showTitles: true,
                       getTitlesWidget: (v, _) {
-                        if (v == 2) return const Text('✓', style: TextStyle(fontSize: 10, color: AppColors.hydrated));
-                        if (v == 1) return const Text('⚠', style: TextStyle(fontSize: 10, color: AppColors.warning));
-                        if (v == 0) return const Text('✗', style: TextStyle(fontSize: 10, color: AppColors.dehydrated));
+                        if (v == 2) {
+                          return const Text('✓',
+                              style: TextStyle(
+                                  fontSize: 10,
+                                  color: AppColors.hydrated));
+                        }
+                        if (v == 1) {
+                          return const Text('⚠',
+                              style: TextStyle(
+                                  fontSize: 10,
+                                  color: AppColors.warning));
+                        }
+                        if (v == 0) {
+                          return const Text('✗',
+                              style: TextStyle(
+                                  fontSize: 10,
+                                  color: AppColors.dehydrated));
+                        }
                         return const SizedBox.shrink();
                       },
                       reservedSize: 24,
                     ),
                   ),
-                  rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  bottomTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                  rightTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false)),
+                  topTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false)),
+                  bottomTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false)),
                 ),
                 lineBarsData: [
                   LineChartBarData(
                     spots: spots,
                     isCurved: true,
-                    color: AppColors.primary,
+                    color: primary,
                     barWidth: 2.5,
                     dotData: FlDotData(
-                      getDotPainter: (spot, pct, bar, idx) => FlDotCirclePainter(
+                      getDotPainter: (spot, pct, bar, idx) =>
+                          FlDotCirclePainter(
                         radius: 4,
                         color: statusColor(data[spot.x.toInt()]),
                         strokeWidth: 0,
@@ -428,7 +616,7 @@ class _StatusChart extends StatelessWidget {
                     ),
                     belowBarData: BarAreaData(
                       show: true,
-                      color: AppColors.primary.withValues(alpha: 0.08),
+                      color: primary.withValues(alpha: 0.08),
                     ),
                   ),
                 ],
@@ -448,12 +636,10 @@ class _WaterIntakeChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (records.isEmpty) return const SizedBox.shrink();
-    final intake = records
-        .take(10)
-        .toList()
-        .reversed
-        .toList();
-    final spots = List.generate(
+
+    final primary = AppColors.primaryOf(context);
+    final intake  = records.take(10).toList().reversed.toList();
+    final spots   = List.generate(
       intake.length,
       (i) => FlSpot(i.toDouble(), intake[i].waterConsumedToday),
     );
@@ -466,24 +652,30 @@ class _WaterIntakeChart extends StatelessWidget {
       height: 200,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.card,
+        color: AppColors.cardOf(context),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.border, width: 0.5),
+        border: Border.all(
+          color: AppColors.borderOf(context),
+          width: 0.5,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Water Intake vs Goal',
-              style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13,
-                  color: AppColors.textPrimary)),
+          Text(
+            'Water Intake vs Goal',
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 13,
+              color: AppColors.textPrimaryOf(context),
+            ),
+          ),
           const SizedBox(height: 4),
           Row(
             children: [
-              _Legend(color: AppColors.primary, label: 'Consumed'),
+              _Legend(color: primary, label: 'Consumed'),
               const SizedBox(width: 16),
-              _Legend(color: AppColors.warning, label: 'Goal'),
+              const _Legend(color: AppColors.warning, label: 'Goal'),
             ],
           ),
           const SizedBox(height: 8),
@@ -492,8 +684,8 @@ class _WaterIntakeChart extends StatelessWidget {
               LineChartData(
                 gridData: FlGridData(
                   show: true,
-                  getDrawingHorizontalLine: (_) => const FlLine(
-                    color: AppColors.border,
+                  getDrawingHorizontalLine: (_) => FlLine(
+                    color: AppColors.borderOf(context),
                     strokeWidth: 0.5,
                   ),
                   drawVerticalLine: false,
@@ -513,12 +705,12 @@ class _WaterIntakeChart extends StatelessWidget {
                   LineChartBarData(
                     spots: spots,
                     isCurved: true,
-                    color: AppColors.primary,
+                    color: primary,
                     barWidth: 2.5,
                     dotData: const FlDotData(show: false),
                     belowBarData: BarAreaData(
                       show: true,
-                      color: AppColors.primary.withValues(alpha: 0.1),
+                      color: primary.withValues(alpha: 0.1),
                     ),
                   ),
                   LineChartBarData(
@@ -539,9 +731,14 @@ class _WaterIntakeChart extends StatelessWidget {
   }
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════════════════════════════════════
+
 class _Legend extends StatelessWidget {
   final Color color;
   final String label;
+
   const _Legend({required this.color, required this.label});
 
   @override
@@ -549,14 +746,21 @@ class _Legend extends StatelessWidget {
     return Row(
       children: [
         Container(
-            width: 12,
-            height: 3,
-            decoration: BoxDecoration(
-                color: color, borderRadius: BorderRadius.circular(2))),
+          width: 12,
+          height: 3,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
         const SizedBox(width: 6),
-        Text(label,
-            style:
-                const TextStyle(color: AppColors.textMuted, fontSize: 11)),
+        Text(
+          label,
+          style: TextStyle(
+            color: AppColors.textMutedOf(context),
+            fontSize: 11,
+          ),
+        ),
       ],
     );
   }
@@ -572,12 +776,19 @@ class _EmptyState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.history_toggle_off_rounded,
-              size: 64, color: AppColors.border),
+          Icon(
+            Icons.history_toggle_off_rounded,
+            size: 64,
+            color: AppColors.borderOf(context),
+          ),
           const SizedBox(height: 16),
-          Text(label,
-              style: const TextStyle(
-                  color: AppColors.textMuted, fontSize: 14)),
+          Text(
+            label,
+            style: TextStyle(
+              color: AppColors.textMutedOf(context),
+              fontSize: 14,
+            ),
+          ),
         ],
       ),
     );

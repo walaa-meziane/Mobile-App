@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_theme.dart';
 import '../../core/providers/auth_provider.dart';
+import '../../core/providers/hydration_provider.dart';
 import '../../widgets/custom_button.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -11,26 +12,46 @@ class ProfileScreen extends StatefulWidget {
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-class _ProfileScreenState extends State<ProfileScreen> {
-  final _formKey = GlobalKey<FormState>();
-  final _ageCtrl = TextEditingController();
+class _ProfileScreenState extends State<ProfileScreen>
+    with SingleTickerProviderStateMixin {
+  final _formKey   = GlobalKey<FormState>();
+  final _ageCtrl    = TextEditingController();
   final _weightCtrl = TextEditingController();
   final _heightCtrl = TextEditingController();
   String? _gender;
   bool _editing = false;
 
+  late AnimationController _avatarCtrl;
+  late Animation<double>   _avatarScale;
+
   @override
   void initState() {
     super.initState();
+    _avatarCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 600),
+    );
+    _avatarScale = CurvedAnimation(
+      parent: _avatarCtrl,
+      curve: Curves.elasticOut,
+    );
+    _avatarCtrl.forward();
     _populate();
   }
 
   void _populate() {
     final profile = context.read<AuthProvider>().profile;
     if (profile != null) {
-      _ageCtrl.text = profile.age?.toString() ?? '';
+      _ageCtrl.text    = profile.age?.toString() ?? '';
       _weightCtrl.text = profile.weight?.toString() ?? '';
-      _heightCtrl.text = profile.height?.toString() ?? '';
+      // نحفظ الـ height كـ cm دائماً
+      if (profile.height != null) {
+        final h = profile.height!;
+        // إذا أقل من 3 → أمتار، نحول لـ cm
+        _heightCtrl.text = h < 3
+            ? (h * 100).toStringAsFixed(0)
+            : h.toStringAsFixed(0);
+      }
       _gender = profile.gender;
     }
   }
@@ -40,258 +61,422 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _ageCtrl.dispose();
     _weightCtrl.dispose();
     _heightCtrl.dispose();
+    _avatarCtrl.dispose();
     super.dispose();
+  }
+
+  // ── Height display helper ──────────────────────────────────────────────
+  String _formatHeight(double? h) {
+    if (h == null) return '—';
+    if (h < 3) return '${(h * 100).toStringAsFixed(0)} cm';
+    return '${h.toStringAsFixed(0)} cm';
   }
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
-    final auth = context.read<AuthProvider>();
+    final auth      = context.read<AuthProvider>();
+    final hydration = context.read<HydrationProvider>();
+
+    // نرسل الـ height بالـ cm مباشرة (Backend يحفظها كما هي)
+    final heightVal = double.tryParse(_heightCtrl.text);
+
     final ok = await auth.updateProfile({
-      'age': int.tryParse(_ageCtrl.text),
+      'age':    int.tryParse(_ageCtrl.text),
       'weight': double.tryParse(_weightCtrl.text),
-      'height': double.tryParse(_heightCtrl.text),
+      'height': heightVal,
       'gender': _gender,
     });
+
     if (ok && mounted) {
+      hydration.loadDashboard(profile: auth.profile);
       setState(() => _editing = false);
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Profile updated ✅'),
-        backgroundColor: AppColors.hydrated,
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Profile updated ✅'),
+          backgroundColor: AppColors.hydrated,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12)),
+        ),
+      );
     } else if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(auth.error ?? 'Update failed'),
-        backgroundColor: AppColors.dehydrated,
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(auth.error ?? 'Update failed'),
+          backgroundColor: AppColors.dehydrated,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12)),
+        ),
+      );
     }
   }
 
-  Future<void> _logout() async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text('Log Out',
-            style: TextStyle(color: AppColors.textPrimary)),
-        content: const Text('Are you sure you want to sign out?',
-            style: TextStyle(color: AppColors.textMuted)),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel',
-                  style: TextStyle(color: AppColors.textMuted))),
-          TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Sign Out',
-                  style: TextStyle(color: AppColors.dehydrated))),
-        ],
-      ),
-    );
-    if (confirm == true && mounted) {
-      final nav = Navigator.of(context);
-      await context.read<AuthProvider>().logout();
-      nav.pushReplacementNamed('/auth');
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
-    final auth = context.watch<AuthProvider>();
-    final profile = auth.profile;
+    final auth       = context.watch<AuthProvider>();
+    final profile    = auth.profile;
+    final isComplete = profile?.isComplete == true;
+    final isDark     = Theme.of(context).brightness == Brightness.dark;
+    final primary    = AppColors.primaryOf(context);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Profile',
-            style: TextStyle(fontWeight: FontWeight.bold)),
-        actions: [
-          TextButton(
-            onPressed: () {
-              if (_editing) {
-                setState(() => _editing = false);
-                _populate();
-              } else {
-                setState(() => _editing = true);
-              }
-            },
-            child: Text(
-              _editing ? 'Cancel' : 'Edit',
-              style: const TextStyle(color: AppColors.primary),
-            ),
-          ),
-        ],
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          children: [
-            // ── AVATAR ────────────────────────────────────────────────────────
-            Container(
-              width: 88,
-              height: 88,
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  colors: [AppColors.primary, AppColors.secondary],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-              ),
-              child: Center(
-                child: Text(
-                  profile?.username.isNotEmpty == true
-                      ? profile!.username[0].toUpperCase()
-                      : '?',
-                  style: const TextStyle(
-                    fontSize: 36,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
+      backgroundColor: AppColors.backgroundOf(context),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+
+              // ── HEADER ─────────────────────────────────────────────────
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Profile',
+                    style: TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textPrimaryOf(context),
+                      letterSpacing: -0.5,
+                    ),
                   ),
-                ),
+                  TextButton.icon(
+                    onPressed: () {
+                      if (_editing) {
+                        setState(() => _editing = false);
+                        _populate();
+                      } else {
+                        setState(() => _editing = true);
+                      }
+                    },
+                    icon: Icon(
+                      _editing ? Icons.close_rounded : Icons.edit_rounded,
+                      size: 16,
+                      color: _editing ? AppColors.dehydrated : primary,
+                    ),
+                    label: Text(
+                      _editing ? 'Cancel' : 'Edit',
+                      style: TextStyle(
+                        color: _editing ? AppColors.dehydrated : primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              profile?.username ?? '—',
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            Text(
-              profile?.email ?? '',
-              style: const TextStyle(
-                  color: AppColors.textMuted, fontSize: 13),
-            ),
 
-            const SizedBox(height: 28),
+              const SizedBox(height: 24),
 
-            // ── PROFILE STATUS CHIPS ─────────────────────────────────────────
-            if (profile?.isComplete == false)
+              // ── AVATAR CARD ────────────────────────────────────────────
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 16, vertical: 12),
+                padding: const EdgeInsets.symmetric(vertical: 28),
                 decoration: BoxDecoration(
-                  color: AppColors.warning.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                      color: AppColors.warning.withValues(alpha: 0.4)),
+                  gradient: LinearGradient(
+                    colors: isDark
+                        ? const [Color(0xFF0A3056), Color(0xFF0A84FF)]
+                        : const [Color(0xFF7DD3F0), Color(0xFF50AFCC)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(28),
+                  boxShadow: [
+                    BoxShadow(
+                      color: primary.withValues(alpha: 0.3),
+                      blurRadius: 24,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
                 ),
-                child: const Row(
+                child: Column(
                   children: [
-                    Icon(Icons.warning_rounded,
-                        color: AppColors.warning, size: 18),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Complete your profile to enable AI analysis.',
-                        style: TextStyle(
-                            color: AppColors.warning, fontSize: 13),
+                    ScaleTransition(
+                      scale: _avatarScale,
+                      child: Container(
+                        width: 90,
+                        height: 90,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white.withValues(alpha: 0.2),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.5),
+                            width: 2.5,
+                          ),
+                        ),
+                        child: Center(
+                          child: Text(
+                            profile?.username.isNotEmpty == true
+                                ? profile!.username[0].toUpperCase()
+                                : '?',
+                            style: const TextStyle(
+                              fontSize: 38,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      profile?.username ?? '—',
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      profile?.email ?? '',
+                      style: const TextStyle(
+                          color: Colors.white70, fontSize: 13),
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Status chip
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: isComplete
+                            ? Colors.white.withValues(alpha: 0.2)
+                            : AppColors.warning.withValues(alpha: 0.25),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: isComplete
+                              ? Colors.white.withValues(alpha: 0.4)
+                              : AppColors.warning.withValues(alpha: 0.6),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            isComplete
+                                ? Icons.verified_rounded
+                                : Icons.warning_rounded,
+                            size: 14,
+                            color: isComplete
+                                ? Colors.white
+                                : AppColors.warning,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            isComplete
+                                ? 'Profile Complete'
+                                : 'Complete your profile',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: isComplete
+                                  ? Colors.white
+                                  : AppColors.warning,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
               ),
 
-            const SizedBox(height: 20),
+              const SizedBox(height: 24),
 
-            // ── FORM ──────────────────────────────────────────────────────────
-            Form(
-              key: _formKey,
-              child: Column(
-                children: [
-                  _buildField(
-                    ctrl: _ageCtrl,
-                    label: 'Age',
-                    icon: Icons.cake_rounded,
-                    enabled: _editing,
-                    keyboard: TextInputType.number,
-                    validator: (v) => v == null || v.isEmpty
-                        ? null
-                        : (int.tryParse(v) == null ? 'Invalid age' : null),
-                  ),
-                  const SizedBox(height: 14),
-                  _buildField(
-                    ctrl: _weightCtrl,
-                    label: 'Weight (kg)',
-                    icon: Icons.monitor_weight_rounded,
-                    enabled: _editing,
-                    keyboard: const TextInputType.numberWithOptions(
-                        decimal: true),
-                  ),
-                  const SizedBox(height: 14),
-                  _buildField(
-                    ctrl: _heightCtrl,
-                    label: 'Height (cm)',
-                    icon: Icons.height_rounded,
-                    enabled: _editing,
-                    keyboard: const TextInputType.numberWithOptions(
-                        decimal: true),
-                  ),
-                  const SizedBox(height: 14),
-
-                  // Gender picker
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppColors.border),
+              // ── STATS ROW ──────────────────────────────────────────────
+              if (isComplete) ...[
+                Row(
+                  children: [
+                    _StatChip(
+                      label: 'Age',
+                      value: '${profile!.age}y',
+                      icon: Icons.cake_rounded,
                     ),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
-                        value: _gender,
-                        isExpanded: true,
-                        dropdownColor: AppColors.surface,
-                        hint: const Text('Gender',
-                            style: TextStyle(color: AppColors.textMuted)),
-                        style:
-                            const TextStyle(color: AppColors.textPrimary),
-                        items: const [
-                          DropdownMenuItem(
-                              value: 'Male', child: Text('Male')),
-                          DropdownMenuItem(
-                              value: 'Female', child: Text('Female')),
-                        ],
-                        onChanged: _editing
-                            ? (v) => setState(() => _gender = v)
-                            : null,
-                        icon: Icon(
-                          Icons.keyboard_arrow_down_rounded,
+                    const SizedBox(width: 10),
+                    _StatChip(
+                      label: 'Weight',
+                      value:
+                          '${profile.weight?.toStringAsFixed(0)}kg',
+                      icon: Icons.monitor_weight_rounded,
+                    ),
+                    const SizedBox(width: 10),
+                    _StatChip(
+                      label: 'Height',
+                      value: _formatHeight(profile.height),
+                      icon: Icons.height_rounded,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+              ],
+
+              // ── PERSONAL INFO ──────────────────────────────────────────
+              Text(
+                'Personal Information',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimaryOf(context),
+                  letterSpacing: -0.2,
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              Form(
+                key: _formKey,
+                child: Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: AppColors.cardOf(context),
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(
+                        color: AppColors.borderOf(context), width: 0.5),
+                  ),
+                  child: Column(
+                    children: [
+                      _buildField(
+                        ctrl: _ageCtrl,
+                        label: 'Age',
+                        icon: Icons.cake_rounded,
+                        enabled: _editing,
+                        keyboard: TextInputType.number,
+                        validator: (v) {
+                          if (v == null || v.isEmpty) return null;
+                          final val = int.tryParse(v);
+                          if (val == null) return 'Invalid age';
+                          if (val < 5 || val > 120) return 'Age must be 5-120';
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 16),
+                      _buildField(
+                        ctrl: _weightCtrl,
+                        label: 'Weight (kg)',
+                        icon: Icons.monitor_weight_rounded,
+                        enabled: _editing,
+                        keyboard: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        validator: (v) {
+                          if (v == null || v.isEmpty) return null;
+                          final val = double.tryParse(v);
+                          if (val == null) return 'Invalid weight';
+                          if (val < 20 || val > 300) {
+                            return 'Weight must be 20-300 kg';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 16),
+                      _buildField(
+                        ctrl: _heightCtrl,
+                        label: 'Height (cm)',
+                        hint: 'e.g. 165',
+                        icon: Icons.height_rounded,
+                        enabled: _editing,
+                        keyboard: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        validator: (v) {
+                          if (v == null || v.isEmpty) return null;
+                          final val = double.tryParse(v);
+                          if (val == null) return 'Invalid height';
+                          if (val < 50 || val > 250) {
+                            return 'Enter height in cm (e.g. 165)';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Gender Dropdown
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 4),
+                        decoration: BoxDecoration(
                           color: _editing
-                              ? AppColors.primary
-                              : AppColors.textMuted,
+                              ? AppColors.surfaceOf(context)
+                              : AppColors.surfaceOf(context)
+                                  .withValues(alpha: 0.5),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: _editing
+                                ? primary.withValues(alpha: 0.4)
+                                : AppColors.borderOf(context),
+                          ),
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<String>(
+                            value: _gender,
+                            isExpanded: true,
+                            dropdownColor: AppColors.cardOf(context),
+                            hint: Row(
+                              children: [
+                                Icon(Icons.person_rounded,
+                                    size: 18, color: primary),
+                                const SizedBox(width: 12),
+                                Text(
+                                  'Gender',
+                                  style: TextStyle(
+                                    color: AppColors.textMutedOf(context),
+                                    fontSize: 15,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            style: TextStyle(
+                              color: AppColors.textPrimaryOf(context),
+                              fontSize: 15,
+                            ),
+                            items: ['Male', 'Female'].map((g) {
+                              return DropdownMenuItem(
+                                value: g,
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.person_rounded,
+                                        size: 18, color: primary),
+                                    const SizedBox(width: 12),
+                                    Text(g),
+                                  ],
+                                ),
+                              );
+                            }).toList(),
+                            onChanged: _editing
+                                ? (v) => setState(() => _gender = v)
+                                : null,
+                            icon: Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              color: _editing
+                                  ? primary
+                                  : AppColors.textMutedOf(context),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 28),
-
-            if (_editing)
-              AppButton(
-                label: 'Save Profile',
-                icon: Icons.save_rounded,
-                isLoading: auth.isLoading,
-                onPressed: _save,
+                ),
               ),
 
-            const SizedBox(height: 16),
+              const SizedBox(height: 24),
 
-            AppButton(
-              label: 'Sign Out',
-              icon: Icons.logout_rounded,
-              color: AppColors.dehydrated,
-              onPressed: _logout,
-            ),
+              // ── SAVE BUTTON ────────────────────────────────────────────
+              if (_editing) ...[
+                AppButton(
+                  label: 'Save Profile',
+                  icon: Icons.save_rounded,
+                  isLoading: auth.isLoading,
+                  onPressed: _save,
+                ),
+                const SizedBox(height: 14),
+              ],
 
-            const SizedBox(height: 24),
-          ],
+              // ── SIGN OUT ───────────────────────────────────────────────
+              const SizedBox(height: 30),
+            ],
+          ),
         ),
       ),
     );
@@ -300,22 +485,123 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _buildField({
     required TextEditingController ctrl,
     required String label,
+    String? hint,
     required IconData icon,
     required bool enabled,
     TextInputType keyboard = TextInputType.text,
     String? Function(String?)? validator,
   }) {
+    final primary = AppColors.primaryOf(context);
+
     return TextFormField(
       controller: ctrl,
       keyboardType: keyboard,
       enabled: enabled,
-      style: const TextStyle(color: AppColors.textPrimary),
+      style: TextStyle(
+        color: AppColors.textPrimaryOf(context),
+        fontSize: 15,
+      ),
       decoration: InputDecoration(
         labelText: label,
-        labelStyle: const TextStyle(color: AppColors.textMuted),
-        prefixIcon: Icon(icon, color: AppColors.primary),
+        hintText: hint,
+        hintStyle: TextStyle(
+          color: AppColors.textMutedOf(context).withValues(alpha: 0.5),
+        ),
+        labelStyle: TextStyle(
+          color: AppColors.textMutedOf(context),
+          fontSize: 14,
+        ),
+        prefixIcon: Icon(icon, color: primary, size: 20),
+        filled: enabled,
+        fillColor: primary.withValues(alpha: 0.04),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: AppColors.borderOf(context)),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: AppColors.borderOf(context)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: primary, width: 1.5),
+        ),
+        disabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(
+            color: AppColors.borderOf(context).withValues(alpha: 0.5),
+          ),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(
+              color: AppColors.dehydrated, width: 1.5),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(
+              color: AppColors.dehydrated, width: 1.5),
+        ),
       ),
       validator: validator,
+    );
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STAT CHIP
+// ═══════════════════════════════════════════════════════════════════════════
+
+class _StatChip extends StatelessWidget {
+  final String label;
+  final String value;
+  final IconData icon;
+
+  const _StatChip({
+    required this.label,
+    required this.value,
+    required this.icon,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        decoration: BoxDecoration(
+          color: AppColors.cardOf(context),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: AppColors.borderOf(context),
+            width: 0.5,
+          ),
+        ),
+        child: Column(
+          children: [
+            Icon(
+              icon,
+              size: 20,
+              color: AppColors.primaryOf(context),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimaryOf(context),
+              ),
+            ),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                color: AppColors.textMutedOf(context),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -41,17 +41,42 @@ class WaterLogSerializer(serializers.ModelSerializer):
 
 class HydrationSessionSerializer(serializers.ModelSerializer):
     logs = WaterLogSerializer(many=True, read_only=True)
+    total_consumed_ml = serializers.SerializerMethodField()
 
     class Meta:
         model = HydrationSession
-        fields = ['id', 'activity_level', 'start_time', 'end_time', 'total_consumed', 'is_active', 'logs']
+        fields = [
+            'id', 'activity_level', 'weather', 
+            'ambient_temperature', 'ambient_humidity',
+            'start_time', 'end_time', 'total_consumed', 
+            'total_consumed_ml', 'is_active', 'logs'
+        ]
         read_only_fields = ['start_time', 'end_time', 'total_consumed']
+
+    def get_total_consumed_ml(self, obj):
+        """مجموع الماء المستهلك من كل الـ logs"""
+        return sum(log.amount for log in obj.logs.all())
 
 
 class BodyHydrationInputSerializer(serializers.Serializer):
-    physical_activity    = serializers.ChoiceField(choices=["Low", "Moderate", "High"])
-    water_consumed_today = serializers.FloatField(min_value=0)
-    weather              = serializers.ChoiceField(choices=["Cold", "Normal", "Hot"])
+    """
+    Empty — البيانات تأتي من active session تلقائياً:
+    - activity_level من session
+    - weather من session  
+    - water_consumed من WaterLogs
+    """
+    pass
+
+
+class SkinHydrationInputSerializer(serializers.Serializer):
+    """
+    بيانات السوار فقط — Time_of_Day يُحسب تلقائياً
+    """
+    Electrical_Capacitance = serializers.FloatField()
+    Skin_Temperature       = serializers.FloatField()
+    Skin_Conductance       = serializers.FloatField()
+    Ambient_Humidity       = serializers.FloatField()
+    Ambient_Temperature    = serializers.FloatField()
 
 
 class BodyHydrationRecordSerializer(serializers.ModelSerializer):
@@ -60,19 +85,11 @@ class BodyHydrationRecordSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'physical_activity', 'water_consumed_today', 'weather',
             'recommended_water_goal_ml', 'remaining_water_ml',
-            'predicted_hydration_level', 'created_at'
+            'predicted_hydration_level', 'hydration_percentage', 'created_at'
         ]
         read_only_fields = ['recommended_water_goal_ml', 'remaining_water_ml',
-                            'predicted_hydration_level', 'created_at']
-
-
-class SkinHydrationInputSerializer(serializers.Serializer):
-    Electrical_Capacitance = serializers.FloatField()
-    Skin_Temperature       = serializers.FloatField()
-    Skin_Conductance       = serializers.FloatField()
-    Ambient_Humidity       = serializers.FloatField()
-    Ambient_Temperature    = serializers.FloatField()
-    Time_of_Day            = serializers.FloatField()
+                            'predicted_hydration_level', 'hydration_percentage', 
+                            'created_at']
 
 
 class SkinHydrationRecordSerializer(serializers.ModelSerializer):
@@ -81,9 +98,10 @@ class SkinHydrationRecordSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'electrical_capacitance', 'skin_temperature', 'skin_conductance',
             'ambient_humidity', 'ambient_temperature', 'time_of_day',
-            'predicted_hydration_level', 'created_at'
+            'predicted_hydration_level', 'hydration_percentage', 'created_at'
         ]
-        read_only_fields = ['predicted_hydration_level', 'created_at']
+        read_only_fields = ['predicted_hydration_level', 'hydration_percentage', 
+                            'created_at']
 
 
 class FinalHydrationRecordSerializer(serializers.ModelSerializer):
@@ -92,5 +110,8 @@ class FinalHydrationRecordSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = FinalHydrationRecord
-        fields = ['id', 'body_record', 'skin_record', 'final_status', 'advice', 'created_at']
-        read_only_fields = ['final_status', 'advice', 'created_at']
+        fields = [
+            'id', 'body_record', 'skin_record', 'final_status', 
+            'final_percentage', 'advice', 'created_at'
+        ]
+        read_only_fields = ['final_status', 'final_percentage', 'advice', 'created_at']

@@ -28,8 +28,8 @@ class _BraceletScreenState extends State<BraceletScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title:
-            const Text('Bracelet', style: TextStyle(fontWeight: FontWeight.bold)),
+        title: const Text('Bracelet',
+            style: TextStyle(fontWeight: FontWeight.bold)),
         actions: [
           if (ble.isConnected)
             TextButton.icon(
@@ -46,12 +46,8 @@ class _BraceletScreenState extends State<BraceletScreen> {
         padding: const EdgeInsets.all(20),
         child: Column(
           children: [
-            // ── CONNECTION STATUS ────────────────────────────────────────────
             _ConnectionCard(ble: ble),
-
             const SizedBox(height: 20),
-
-            // ── LIVE SENSOR DATA ─────────────────────────────────────────────
             if (ble.isConnected) ...[
               _LiveSensorCard(ble: ble),
               const SizedBox(height: 16),
@@ -68,15 +64,12 @@ class _BraceletScreenState extends State<BraceletScreen> {
                 onPressed: () => ble.sendVibrate(),
               ),
             ],
-
-            // ── SCAN LIST ────────────────────────────────────────────────────
             if (!ble.isConnected) ...[
               const SizedBox(height: 8),
               if (ble.status == BleStatus.scanning ||
                   ble.scanResults.isNotEmpty)
                 _ScanResultsList(ble: ble),
             ],
-
             const SizedBox(height: 24),
           ],
         ),
@@ -93,26 +86,22 @@ class _BraceletScreenState extends State<BraceletScreen> {
       return;
     }
     final d = ble.latestData!;
-    final now = DateTime.now();
     final hydration = context.read<HydrationProvider>();
     final result = await hydration.analyzeFinal(
-      physicalActivity: 'Moderate',
-      waterConsumedToday: 1500,
-      weather: 'Normal',
       electricalCapacitance: d.capacitance,
       skinTemperature: d.skinTemp,
       skinConductance: d.conductance,
       ambientHumidity: d.humidity,
       ambientTemperature: d.ambientTemp,
-      timeOfDay: now.hour + now.minute / 60.0,
     );
     if (result != null && result.vibrate && ble.isConnected) {
       await ble.sendVibrate();
     }
     if (context.mounted) {
+      final surfaceColor = AppColors.surfaceOf(context);
       showModalBottomSheet(
         context: context,
-        backgroundColor: AppColors.surface,
+        backgroundColor: surfaceColor,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
@@ -121,6 +110,8 @@ class _BraceletScreenState extends State<BraceletScreen> {
     }
   }
 }
+
+// ── SUBWIDGETS ─────────────────────────────────────────────────────────────────
 
 class _ConnectionCard extends StatelessWidget {
   final BleProvider ble;
@@ -141,14 +132,15 @@ class _ConnectionCard extends StatelessWidget {
                   const Color(0xFF003D1A),
                   AppColors.hydrated.withValues(alpha: 0.5)
                 ]
-              : [AppColors.card, AppColors.surface],
+              : [AppColors.cardOf(context), AppColors.surfaceOf(context)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color:
-              isConnected ? AppColors.hydrated : AppColors.border,
+          color: isConnected
+              ? AppColors.hydrated
+              : AppColors.borderOf(context),
           width: isConnected ? 1.5 : 0.5,
         ),
       ),
@@ -159,7 +151,9 @@ class _ConnectionCard extends StatelessWidget {
                 ? Icons.watch_rounded
                 : Icons.bluetooth_searching_rounded,
             size: 52,
-            color: isConnected ? AppColors.hydrated : AppColors.textMuted,
+            color: isConnected
+                ? AppColors.hydrated
+                : AppColors.textMutedOf(context),
           ),
           const SizedBox(height: 12),
           Text(
@@ -173,7 +167,7 @@ class _ConnectionCard extends StatelessWidget {
               fontWeight: FontWeight.bold,
               color: isConnected
                   ? AppColors.hydrated
-                  : AppColors.textPrimary,
+                  : AppColors.textPrimaryOf(context),
             ),
           ),
           const SizedBox(height: 6),
@@ -181,8 +175,8 @@ class _ConnectionCard extends StatelessWidget {
             isConnected
                 ? 'Receiving live sensor data'
                 : 'Tap Scan to find your ESP32 bracelet',
-            style: const TextStyle(
-                color: AppColors.textMuted, fontSize: 13),
+            style: TextStyle(
+                color: AppColors.textMutedOf(context), fontSize: 13),
           ),
           if (!isConnected) ...[
             const SizedBox(height: 20),
@@ -210,22 +204,22 @@ class _ScanResultsList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (ble.scanResults.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 24),
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 24),
         child: Center(
           child: Text('Searching for devices…',
-              style: TextStyle(color: AppColors.textMuted)),
+              style: TextStyle(color: AppColors.textMutedOf(context))),
         ),
       );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'Found Devices',
           style: TextStyle(
               fontWeight: FontWeight.bold,
-              color: AppColors.textPrimary,
+              color: AppColors.textPrimaryOf(context),
               fontSize: 15),
         ),
         const SizedBox(height: 12),
@@ -235,21 +229,21 @@ class _ScanResultsList extends StatelessWidget {
                 const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
-              side: const BorderSide(color: AppColors.border),
+              side: BorderSide(color: AppColors.borderOf(context)),
             ),
-            tileColor: AppColors.card,
+            tileColor: AppColors.cardOf(context),
             leading: const Icon(Icons.watch_rounded,
                 color: AppColors.primary),
             title: Text(
               r.device.platformName.isNotEmpty
                   ? r.device.platformName
                   : 'Unknown Device',
-              style: const TextStyle(color: AppColors.textPrimary),
+              style: TextStyle(color: AppColors.textPrimaryOf(context)),
             ),
             subtitle: Text(
               r.device.remoteId.str,
-              style: const TextStyle(
-                  color: AppColors.textMuted, fontSize: 11),
+              style: TextStyle(
+                  color: AppColors.textMutedOf(context), fontSize: 11),
             ),
             trailing: ElevatedButton(
               onPressed: () => ble.connect(r.device),
@@ -279,9 +273,9 @@ class _LiveSensorCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: AppColors.card,
+        color: AppColors.cardOf(context),
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: AppColors.border, width: 0.5),
+        border: Border.all(color: AppColors.borderOf(context), width: 0.5),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -291,12 +285,12 @@ class _LiveSensorCard extends StatelessWidget {
               const Icon(Icons.sensors_rounded,
                   size: 18, color: AppColors.primary),
               const SizedBox(width: 8),
-              const Text(
+              Text(
                 'Live Sensor Readings',
                 style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 14,
-                    color: AppColors.textPrimary),
+                    color: AppColors.textPrimaryOf(context)),
               ),
               const Spacer(),
               if (d != null)
@@ -312,10 +306,10 @@ class _LiveSensorCard extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           if (d == null)
-            const Center(
+            Center(
               child: Text(
                 'Waiting for data from bracelet…',
-                style: TextStyle(color: AppColors.textMuted),
+                style: TextStyle(color: AppColors.textMutedOf(context)),
               ),
             )
           else
@@ -362,9 +356,9 @@ class _SensorTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: AppColors.surfaceOf(context),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: AppColors.borderOf(context)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -375,13 +369,14 @@ class _SensorTile extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(label,
-                  style: const TextStyle(
-                      fontSize: 10, color: AppColors.textMuted)),
+                  style: TextStyle(
+                      fontSize: 10,
+                      color: AppColors.textMutedOf(context))),
               Text(value,
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary)),
+                      color: AppColors.textPrimaryOf(context))),
             ],
           ),
         ],
@@ -397,11 +392,12 @@ class _QuickResultSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (result == null) {
-      return const Padding(
-        padding: EdgeInsets.all(32),
+      return Padding(
+        padding: const EdgeInsets.all(32),
         child: Center(
           child: Text('Analysis failed',
-              style: TextStyle(color: AppColors.textMuted)),
+              style:
+                  TextStyle(color: AppColors.textMutedOf(context))),
         ),
       );
     }
@@ -415,7 +411,7 @@ class _QuickResultSheet extends StatelessWidget {
             width: 40,
             height: 4,
             decoration: BoxDecoration(
-              color: AppColors.border,
+              color: AppColors.borderOf(context),
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -430,8 +426,8 @@ class _QuickResultSheet extends StatelessWidget {
           const SizedBox(height: 8),
           Text(result.advice,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                  color: AppColors.textMuted, fontSize: 14)),
+              style: TextStyle(
+                  color: AppColors.textMutedOf(context), fontSize: 14)),
           const SizedBox(height: 20),
           Text(
             'Remaining: ${result.remainingWaterMl.toStringAsFixed(0)} ml',

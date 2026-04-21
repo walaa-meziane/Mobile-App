@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'auth_service.dart';
 
-/// Custom exception returned from all API calls.
 class ApiException implements Exception {
   final String message;
   final int statusCode;
@@ -12,11 +11,9 @@ class ApiException implements Exception {
   String toString() => 'ApiException($statusCode): $message';
 }
 
-/// Central REST API client. Every method talks to the Django backend.
 class ApiService {
-  static String baseUrl = 'http://192.168.100.4:8001'; // Android emulator loopback
-
-  // ── INTERNALS ───────────────────────────────────────────────────────────────
+  static String baseUrl = 'http://127.0.0.1:8000'; // Android emulator
+  // static String baseUrl = 'http://127.0.0.1:8000'; // iOS / Web
 
   static Future<Map<String, String>> _headers({bool auth = false}) async {
     final headers = <String, String>{'Content-Type': 'application/json'};
@@ -41,7 +38,7 @@ class ApiService {
     throw ApiException(msg.toString(), response.statusCode);
   }
 
-  // ── AUTH ────────────────────────────────────────────────────────────────────
+  // ── AUTH ──────────────────────────────────────────────────────────────────
 
   static Future<Map<String, dynamic>> login(
       String username, String password) async {
@@ -64,7 +61,7 @@ class ApiService {
     _decode(res);
   }
 
-  // ── PROFILE ─────────────────────────────────────────────────────────────────
+  // ── PROFILE ───────────────────────────────────────────────────────────────
 
   static Future<Map<String, dynamic>> getProfile() async {
     final res = await http.get(
@@ -83,14 +80,22 @@ class ApiService {
     _decode(res);
   }
 
-  // ── HYDRATION SESSION ────────────────────────────────────────────────────────
+  // ── HYDRATION SESSION ─────────────────────────────────────────────────────
 
-  static Future<Map<String, dynamic>> startSession(
-      String activityLevel) async {
+  static Future<Map<String, dynamic>> startSession({
+    required String activityLevel,
+    double? ambientTemperature, // من DHT22 تلقائياً → weather يُحسب في Backend
+    double? ambientHumidity,
+  }) async {
     final res = await http.post(
       Uri.parse('$baseUrl/api/hydration/start/'),
       headers: await _headers(auth: true),
-      body: jsonEncode({'activity_level': activityLevel}),
+      body: jsonEncode({
+        'activity_level': activityLevel,
+        if (ambientTemperature != null)
+          'ambient_temperature': ambientTemperature,
+        if (ambientHumidity != null) 'ambient_humidity': ambientHumidity,
+      }),
     );
     return _decode(res);
   }
@@ -99,17 +104,18 @@ class ApiService {
     final res = await http.post(
       Uri.parse('$baseUrl/api/hydration/end/'),
       headers: await _headers(auth: true),
+      body: jsonEncode({}),
     );
     return _decode(res);
   }
 
-  static Future<void> logWater(double amount) async {
+  static Future<Map<String, dynamic>> logWater(double amount) async {
     final res = await http.post(
       Uri.parse('$baseUrl/api/hydration/log/'),
       headers: await _headers(auth: true),
       body: jsonEncode({'amount': amount}),
     );
-    _decode(res);
+    return _decode(res);
   }
 
   static Future<Map<String, dynamic>> getCurrentSession() async {
@@ -120,21 +126,14 @@ class ApiService {
     return _decode(res);
   }
 
-  // ── BODY AI ──────────────────────────────────────────────────────────────────
+  // ── BODY AI ───────────────────────────────────────────────────────────────
+  // ✅ يرسل body فارغ {} — Backend يأخذ كل شيء من الـ active session
 
-  static Future<Map<String, dynamic>> analyzeBody({
-    required String physicalActivity,
-    required double waterConsumedToday,
-    required String weather,
-  }) async {
+  static Future<Map<String, dynamic>> analyzeBody() async {
     final res = await http.post(
       Uri.parse('$baseUrl/api/body/analyze/'),
       headers: await _headers(auth: true),
-      body: jsonEncode({
-        'physical_activity': physicalActivity,
-        'water_consumed_today': waterConsumedToday,
-        'weather': weather,
-      }),
+      body: jsonEncode({}),
     );
     return _decode(res);
   }
@@ -155,7 +154,8 @@ class ApiService {
     return _decode(res);
   }
 
-  // ── SKIN AI ──────────────────────────────────────────────────────────────────
+  // ── SKIN AI ───────────────────────────────────────────────────────────────
+  // ✅ Time_of_Day يُحسب تلقائياً في Backend — لا نرسله
 
   static Future<Map<String, dynamic>> analyzeSkin({
     required double electricalCapacitance,
@@ -163,7 +163,6 @@ class ApiService {
     required double skinConductance,
     required double ambientHumidity,
     required double ambientTemperature,
-    required double timeOfDay,
   }) async {
     final res = await http.post(
       Uri.parse('$baseUrl/api/skin/analyze/'),
@@ -174,7 +173,7 @@ class ApiService {
         'Skin_Conductance': skinConductance,
         'Ambient_Humidity': ambientHumidity,
         'Ambient_Temperature': ambientTemperature,
-        'Time_of_Day': timeOfDay,
+        // Time_of_Day محذوف → يُحسب في Backend تلقائياً
       }),
     );
     return _decode(res);
@@ -188,32 +187,27 @@ class ApiService {
     return _decode(res);
   }
 
-  // ── FINAL FUSION ANALYSIS ────────────────────────────────────────────────────
+  // ── FINAL FUSION ──────────────────────────────────────────────────────────
+  // ✅ Body data من session تلقائياً — نرسل Skin data فقط
 
   static Future<Map<String, dynamic>> analyzeFinal({
-    required String physicalActivity,
-    required double waterConsumedToday,
-    required String weather,
     required double electricalCapacitance,
     required double skinTemperature,
     required double skinConductance,
     required double ambientHumidity,
     required double ambientTemperature,
-    required double timeOfDay,
   }) async {
     final res = await http.post(
       Uri.parse('$baseUrl/api/final/analyze/'),
       headers: await _headers(auth: true),
       body: jsonEncode({
-        'physical_activity': physicalActivity,
-        'water_consumed_today': waterConsumedToday,
-        'weather': weather,
         'Electrical_Capacitance': electricalCapacitance,
         'Skin_Temperature': skinTemperature,
         'Skin_Conductance': skinConductance,
         'Ambient_Humidity': ambientHumidity,
         'Ambient_Temperature': ambientTemperature,
-        'Time_of_Day': timeOfDay,
+        // physicalActivity, weather, waterConsumed → من session تلقائياً
+        // Time_of_Day → من Backend تلقائياً
       }),
     );
     return _decode(res);

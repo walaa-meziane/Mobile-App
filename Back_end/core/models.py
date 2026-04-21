@@ -17,16 +17,20 @@ class UserProfile(models.Model):
 
 class HydrationSession(models.Model):
     ACTIVITY_CHOICES = [("Low", "Low"), ("Moderate", "Moderate"), ("High", "High")]
+    WEATHER_CHOICES  = [("Cold", "Cold"), ("Normal", "Normal"), ("Hot", "Hot")]
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="hydration_sessions")
     activity_level = models.CharField(max_length=20, choices=ACTIVITY_CHOICES)
+    weather = models.CharField(max_length=20, choices=WEATHER_CHOICES, default="Normal")
+    ambient_temperature = models.FloatField(null=True, blank=True)  # snapshot من sensor
+    ambient_humidity = models.FloatField(null=True, blank=True)     # snapshot من sensor
     start_time = models.DateTimeField(auto_now_add=True)
     end_time = models.DateTimeField(null=True, blank=True)
     total_consumed = models.FloatField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
 
     def __str__(self):
-        return f"{self.user.username} - {self.activity_level}"
+        return f"{self.user.username} - {self.activity_level} - {self.weather}"
 
 
 class WaterLog(models.Model):
@@ -50,6 +54,7 @@ class BodyHydrationRecord(models.Model):
     recommended_water_goal_ml = models.FloatField()
     remaining_water_ml = models.FloatField()
     predicted_hydration_level = models.CharField(max_length=20, choices=HYDRATION_CHOICES)
+    hydration_percentage = models.FloatField(default=0)  # ← جديد
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -70,6 +75,7 @@ class SkinHydrationRecord(models.Model):
     ambient_temperature    = models.FloatField(null=True, blank=True)
     time_of_day            = models.FloatField(null=True, blank=True)
     predicted_hydration_level = models.CharField(max_length=20, choices=HYDRATION_CHOICES)
+    hydration_percentage = models.FloatField(default=0)  # ← جديد
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -86,6 +92,7 @@ class FinalHydrationRecord(models.Model):
     body_record = models.ForeignKey(BodyHydrationRecord, on_delete=models.CASCADE, related_name="final_results")
     skin_record = models.ForeignKey(SkinHydrationRecord, on_delete=models.CASCADE, related_name="final_results")
     final_status = models.CharField(max_length=20, choices=HYDRATION_CHOICES)
+    final_percentage = models.FloatField(default=0)  # ← جديد
     advice = models.TextField()
     created_at = models.DateTimeField(auto_now_add=True)
 
