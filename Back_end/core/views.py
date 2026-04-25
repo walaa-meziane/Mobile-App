@@ -65,29 +65,26 @@ def update_profile(request):
 # ═══════════════════════════════════════════════════════════════════════════
 # HYDRATION SESSION
 # ═══════════════════════════════════════════════════════════════════════════
+# ✅ صح
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def start_session(request):
-    """
-    ينشئ session جديدة.
-    Inputs:
-      - activity_level (required): Low / Moderate / High
-      - ambient_temperature (optional): من sensor DHT22
-      - ambient_humidity (optional): من sensor DHT22
-    
-    weather يُحسب تلقائياً من ambient_temperature
-    """
-    if HydrationSession.objects.filter(user=request.user, is_active=True).exists():
-        return Response({"error": "You already have an active session"}, status=400)
-
     activity = request.data.get("activity_level")
     if not activity:
         return Response({"error": "activity_level is required"}, status=400)
 
+    existing = HydrationSession.objects.filter(
+        user=request.user, is_active=True
+    ).first()
+    if existing:
+        total = sum(log.amount for log in existing.logs.all())
+        existing.is_active = False
+        existing.end_time = timezone.now()
+        existing.total_consumed = total
+        existing.save()
+
     ambient_temp = request.data.get("ambient_temperature")
     ambient_hum  = request.data.get("ambient_humidity")
-
-    # تحويل التمبراتشر إلى weather category
     weather = temperature_to_weather(ambient_temp)
 
     session = HydrationSession.objects.create(
@@ -104,7 +101,6 @@ def start_session(request):
         "weather": weather,
         "activity_level": activity
     }, status=201)
-
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
@@ -139,19 +135,24 @@ def log_water(request):
         }, status=201)
     return Response(serializer.errors, status=400)
 
-
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def get_current_session(request):
-    """
-    Returns the active session, or {active_session: null} if none.
-    """
-    session = HydrationSession.objects.filter(user=request.user, is_active=True).first()
+    from django.utils import timezone
+    today = timezone.now().date()
+
+    session = HydrationSession.objects.filter(
+        user=request.user,
+        is_active=True,
+        start_time__date=today
+    ).first()
+
     if not session:
         return Response({"active_session": None}, status=200)
-    return Response(HydrationSessionSerializer(session).data)
 
-
+    return Response({
+        "active_session": HydrationSessionSerializer(session).data
+    }, status=200)
 # ═══════════════════════════════════════════════════════════════════════════
 # BODY AI
 # ═══════════════════════════════════════════════════════════════════════════
@@ -231,9 +232,10 @@ def analyze_body_hydration(request):
         "recommended_water_goal_ml": recommended_goal,
         "water_consumed_today_ml":   water_consumed,
         "remaining_water_ml":        remaining,
+        "recommended_water_goal_ml": recommended_goal,
         "session_info": {
-            "activity_level": physical_activity,
-            "weather": weather
+        "activity_level": physical_activity,
+        "weather": weather
         }
     }, status=201)
 
@@ -399,7 +401,15 @@ def final_status(request):
     # ── FUSION ──
     final_result      = final_hydration_status(body_status, skin_status)
     final_pct         = calculate_final_percentage(body_percentage, skin_percentage)
-    advice            = get_advice(final_result, final_pct)
+    advice = get_advice(
+    status=final_result,
+    percentage=final_pct,
+    body_status=body_status,
+    skin_status=skin_status,
+    remaining_water_ml=remaining,
+    body_percentage=body_percentage,
+    skin_percentage=skin_percentage,
+    )
 
     final_record = FinalHydrationRecord.objects.create(
         user=request.user,
@@ -423,11 +433,14 @@ def final_status(request):
         "advice":               advice,
         "vibration":            final_result == "Dehydrated",
         "remaining_water_ml":   remaining,
+        "recommended_water_goal_ml": recommended_goal,
     }, status=201)
 
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def final_history(request):
-    records = FinalHydrationRecord.objects.filter(user=request.user)[:30]
+    records = FinalHydrationRecord.objects.filter(
+        user=request.user
+    ).order_by('-created_at')[:30]  # ✅ الأحدث أولاً
     return Response(FinalHydrationRecordSerializer(records, many=True).data)

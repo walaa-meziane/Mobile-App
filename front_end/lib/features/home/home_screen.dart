@@ -7,7 +7,14 @@ import '../../core/providers/ble_provider.dart';
 import '../../widgets/status_badge.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  final double pendingWaterMl;
+  final ValueChanged<double>? onPendingWaterChanged;
+
+  const HomeScreen({
+    super.key,
+    this.pendingWaterMl = 0,
+    this.onPendingWaterChanged,
+  });
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -29,12 +36,10 @@ class _HomeScreenState extends State<HomeScreen>
     _ringAnimation = Tween<double>(begin: 0, end: 0).animate(
       CurvedAnimation(parent: _ringController, curve: Curves.easeOutCubic),
     );
-
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final auth = context.read<AuthProvider>();
       final hydration = context.read<HydrationProvider>();
       hydration.loadDashboard(profile: auth.profile);
-      hydration.refreshCurrentSession();
     });
   }
 
@@ -43,12 +48,9 @@ class _HomeScreenState extends State<HomeScreen>
     _ringAnimation = Tween<double>(
       begin: _lastPercent,
       end: newPercent,
-    ).animate(
-      CurvedAnimation(parent: _ringController, curve: Curves.easeOutCubic),
-    );
-    _ringController
-      ..reset()
-      ..forward();
+    ).animate(CurvedAnimation(
+        parent: _ringController, curve: Curves.easeOutCubic));
+    _ringController..reset()..forward();
     _lastPercent = newPercent;
   }
 
@@ -65,6 +67,36 @@ class _HomeScreenState extends State<HomeScreen>
     return 'Good Evening 🌙';
   }
 
+  Future<void> _handleWaterLog(double ml) async {
+    final hydration = context.read<HydrationProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+
+    if (hydration.currentSession != null) {
+      final ok = await hydration.logWater(ml);
+      if (ok && mounted) {
+        messenger.showSnackBar(SnackBar(
+          content: Text('✅ ${ml.toInt()} ml logged!'),
+          backgroundColor: AppColors.hydrated,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12)),
+        ));
+      }
+    } else {
+      final newTotal = widget.pendingWaterMl + ml;
+      widget.onPendingWaterChanged?.call(newTotal);
+      messenger.showSnackBar(SnackBar(
+        content: Text(
+          '💧 ${ml.toInt()} ml added (${newTotal.toInt()} ml total) — will be logged when session starts',
+        ),
+        backgroundColor: AppColors.primaryOf(context),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12)),
+      ));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth      = context.watch<AuthProvider>();
@@ -73,8 +105,13 @@ class _HomeScreenState extends State<HomeScreen>
     final profile   = auth.profile;
     final isDark    = Theme.of(context).brightness == Brightness.dark;
     final primary   = AppColors.primaryOf(context);
+    final pendingWater = widget.pendingWaterMl;
 
-    _animateRing(hydration.progressPercent);
+    final totalWater = hydration.waterConsumedToday + pendingWater;
+    final totalProgress = hydration.recommendedGoal > 0
+        ? (totalWater / hydration.recommendedGoal).clamp(0.0, 1.0)
+        : 0.0;
+    _animateRing(totalProgress);
 
     return Scaffold(
       backgroundColor: AppColors.backgroundOf(context),
@@ -83,7 +120,6 @@ class _HomeScreenState extends State<HomeScreen>
           color: primary,
           onRefresh: () async {
             await hydration.loadDashboard(profile: auth.profile);
-            await hydration.refreshCurrentSession();
           },
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -92,13 +128,11 @@ class _HomeScreenState extends State<HomeScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
 
-                // ── HEADER ───────────────────────────────────────────────
+                // ── HEADER ────────────────────────────────────────────────
                 Row(
                   children: [
-                    // Avatar
                     Container(
-                      width: 48,
-                      height: 48,
+                      width: 48, height: 48,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         gradient: LinearGradient(
@@ -128,8 +162,7 @@ class _HomeScreenState extends State<HomeScreen>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            _greeting(),
+                          Text(_greeting(),
                             style: TextStyle(
                               fontSize: 12,
                               color: AppColors.textMutedOf(context),
@@ -137,8 +170,7 @@ class _HomeScreenState extends State<HomeScreen>
                             ),
                           ),
                           const SizedBox(height: 1),
-                          Text(
-                            profile?.username ?? 'there',
+                          Text(profile?.username ?? 'there',
                             style: TextStyle(
                               fontSize: 20,
                               fontWeight: FontWeight.w700,
@@ -149,7 +181,6 @@ class _HomeScreenState extends State<HomeScreen>
                         ],
                       ),
                     ),
-                    // BLE chip
                     GestureDetector(
                       onTap: () => Navigator.pushNamed(context, '/bracelet'),
                       child: AnimatedContainer(
@@ -226,10 +257,8 @@ class _HomeScreenState extends State<HomeScreen>
                       ),
                       child: Row(
                         children: [
-                          // Ring
                           SizedBox(
-                            width: 120,
-                            height: 120,
+                            width: 120, height: 120,
                             child: Stack(
                               fit: StackFit.expand,
                               children: [
@@ -257,8 +286,7 @@ class _HomeScreenState extends State<HomeScreen>
                                           letterSpacing: -0.5,
                                         ),
                                       ),
-                                      const Text(
-                                        'of goal',
+                                      const Text('of goal',
                                         style: TextStyle(
                                           color: Colors.white60,
                                           fontSize: 11,
@@ -270,25 +298,21 @@ class _HomeScreenState extends State<HomeScreen>
                               ],
                             ),
                           ),
-
                           const SizedBox(width: 24),
-
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
-                                  'Hydration Status',
+                                const Text('Hydration Status',
                                   style: TextStyle(
                                     color: Colors.white70,
                                     fontSize: 12,
                                     fontWeight: FontWeight.w500,
-                                    letterSpacing: 0.3,
                                   ),
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  '${(hydration.waterConsumedToday / 1000).toStringAsFixed(1)} L',
+                                  '${(totalWater / 1000).toStringAsFixed(1)} L',
                                   style: const TextStyle(
                                     fontSize: 30,
                                     fontWeight: FontWeight.w800,
@@ -303,27 +327,39 @@ class _HomeScreenState extends State<HomeScreen>
                                     fontSize: 12,
                                   ),
                                 ),
-                                const SizedBox(height: 16),
-
-                                // Sensor row
+                                const SizedBox(height: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white
+                                        .withValues(alpha: 0.15),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: const Text(
+                                    '🔄 Daily goal — resets at midnight',
+                                    style: TextStyle(
+                                        color: Colors.white70,
+                                        fontSize: 10),
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
                                 ble.isConnected && ble.latestData != null
-                                    ? Row(
-                                        children: [
-                                          _SensorTile(
-                                            icon: Icons.thermostat_rounded,
-                                            label: 'Skin Temp',
-                                            value:
-                                                '${ble.latestData!.skinTemp.toStringAsFixed(1)}°C',
-                                          ),
-                                          const SizedBox(width: 18),
-                                          _SensorTile(
-                                            icon: Icons.water_drop_rounded,
-                                            label: 'Humidity',
-                                            value:
-                                                '${ble.latestData!.humidity.toStringAsFixed(0)}%',
-                                          ),
-                                        ],
-                                      )
+                                    ? Row(children: [
+                                        _SensorTile(
+                                          icon: Icons.thermostat_rounded,
+                                          label: 'Skin Temp',
+                                          value:
+                                              '${ble.latestData!.skinTemp.toStringAsFixed(1)}°C',
+                                        ),
+                                        const SizedBox(width: 18),
+                                        _SensorTile(
+                                          icon: Icons.water_drop_rounded,
+                                          label: 'Humidity',
+                                          value:
+                                              '${ble.latestData!.humidity.toStringAsFixed(0)}%',
+                                        ),
+                                      ])
                                     : Container(
                                         padding: const EdgeInsets.symmetric(
                                             horizontal: 10, vertical: 6),
@@ -337,7 +373,8 @@ class _HomeScreenState extends State<HomeScreen>
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
                                             Icon(
-                                              Icons.bluetooth_disabled_rounded,
+                                              Icons
+                                                  .bluetooth_disabled_rounded,
                                               size: 13,
                                               color: Colors.white70,
                                             ),
@@ -364,56 +401,11 @@ class _HomeScreenState extends State<HomeScreen>
 
                 const SizedBox(height: 24),
 
-                // ── SESSION STATUS ────────────────────────────────────────
-                if (hydration.currentSession == null)
-                  Container(
-                    width: double.infinity,
-                    margin: const EdgeInsets.only(bottom: 16),
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: AppColors.primaryOf(context).withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: AppColors.primaryOf(context).withValues(alpha: 0.3),
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(Icons.play_circle_outline_rounded,
-                                color: AppColors.primaryOf(context), size: 20),
-                            const SizedBox(width: 8),
-                            Text(
-                              'No active session',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.textPrimaryOf(context),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Start a session to track your hydration and run AI Analysis.',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppColors.textMutedOf(context),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        _StartSessionButton(),
-                      ],
-                    ),
-                  ),
                 // ── QUICK LOG ─────────────────────────────────────────────
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'Quick Log',
+                    Text('Quick Log',
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
                         fontSize: 17,
@@ -422,17 +414,40 @@ class _HomeScreenState extends State<HomeScreen>
                       ),
                     ),
                     Text(
-                      '${(hydration.recommendedGoal - hydration.waterConsumedToday).clamp(0, double.infinity).toStringAsFixed(0)} ml remaining',
+                      hydration.currentSession != null
+                          ? '${(hydration.recommendedGoal - totalWater).clamp(0, double.infinity).toStringAsFixed(0)} ml remaining'
+                          : '${pendingWater.toInt()} ml pending',
                       style: TextStyle(
                         fontSize: 12,
-                        color: AppColors.textMutedOf(context),
+                        color: hydration.currentSession != null
+                            ? AppColors.textMutedOf(context)
+                            : AppColors.warning,
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 6),
 
-                // Progress bar
+                if (hydration.currentSession == null)
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: AppColors.warning.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                          color: AppColors.warning.withValues(alpha: 0.3)),
+                    ),
+                    child: const Text(
+                      '💡 Log water now — it will be counted when you start AI Analysis',
+                      style: TextStyle(
+                          fontSize: 11, color: AppColors.warning),
+                    ),
+                  ),
+
+                const SizedBox(height: 6),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(8),
                   child: AnimatedBuilder(
@@ -440,8 +455,7 @@ class _HomeScreenState extends State<HomeScreen>
                     builder: (context, _) => LinearProgressIndicator(
                       value: _ringAnimation.value,
                       minHeight: 6,
-                      backgroundColor:
-                          primary.withValues(alpha: 0.12),
+                      backgroundColor: primary.withValues(alpha: 0.12),
                       valueColor: AlwaysStoppedAnimation<Color>(primary),
                     ),
                   ),
@@ -456,30 +470,7 @@ class _HomeScreenState extends State<HomeScreen>
                             const EdgeInsets.symmetric(horizontal: 4),
                         child: _WaterButton(
                           ml: ml,
-                          onTap: () async {
-                            final messenger =
-                                ScaffoldMessenger.of(context);
-                            if (hydration.currentSession == null) {
-                              messenger.showSnackBar(const SnackBar(
-                                content: Text(
-                                    'Start a session from AI Analysis first.'),
-                                backgroundColor: AppColors.warning,
-                              ));
-                              return;
-                            }
-                            final ok = await hydration.logWater(ml);
-                            if (ok && mounted) {
-                              messenger.showSnackBar(SnackBar(
-                                content: Text(
-                                    '✅ ${ml.toInt()} ml logged!'),
-                                backgroundColor: AppColors.hydrated,
-                                behavior: SnackBarBehavior.floating,
-                                shape: RoundedRectangleBorder(
-                                    borderRadius:
-                                        BorderRadius.circular(12)),
-                              ));
-                            }
-                          },
+                          onTap: () => _handleWaterLog(ml),
                         ),
                       ),
                     );
@@ -488,9 +479,114 @@ class _HomeScreenState extends State<HomeScreen>
 
                 const SizedBox(height: 28),
 
-                // ── FEATURE CARDS ─────────────────────────────────────────
-                Text(
-                  'Features',
+                // ── LAST RESULTS — دائماً يظهر ────────────────────────────
+                Text('Last Analysis Results',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 17,
+                    color: AppColors.textPrimaryOf(context),
+                    letterSpacing: -0.2,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (hydration.lastResult != null) ...[
+                  Row(
+                    children: [
+                      Expanded(child: _ResultSquare(
+                        label: 'Body',
+                        status: hydration.lastResult!.bodyStatus,
+                        percentage: hydration.lastResult!.bodyPercentage,
+                        icon: Icons.accessibility_new_rounded,
+                      )),
+                      const SizedBox(width: 10),
+                      Expanded(child: _ResultSquare(
+                        label: 'Skin',
+                        status: hydration.lastResult!.skinStatus,
+                        percentage: hydration.lastResult!.skinPercentage,
+                        icon: Icons.fingerprint_rounded,
+                      )),
+                      const SizedBox(width: 10),
+                      Expanded(child: _ResultSquare(
+                        label: 'Global',
+                        status: hydration.lastResult!.finalStatus,
+                        percentage: hydration.lastResult!.finalPercentage,
+                        icon: Icons.insights_rounded,
+                        isMain: true,
+                      )),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppColors.cardOf(context),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                          color: AppColors.borderOf(context), width: 0.5),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(Icons.lightbulb_rounded,
+                            size: 16, color: AppColors.warning),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            hydration.lastResult!.advice,
+                            style: TextStyle(
+                              color: AppColors.textMutedOf(context),
+                              fontSize: 13,
+                              height: 1.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ] else
+                  // ✅ Placeholder إذا لا توجد نتائج
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: AppColors.cardOf(context),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                          color: AppColors.borderOf(context), width: 0.5),
+                    ),
+                    child: Column(
+                      children: [
+                        Icon(Icons.insights_rounded,
+                          size: 40,
+                          color: AppColors.textMutedOf(context)
+                              .withValues(alpha: 0.3)),
+                        const SizedBox(height: 8),
+                        Text('No analysis yet',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textMutedOf(context),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Run AI Analysis to see your results here',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textMutedOf(context)
+                                .withValues(alpha: 0.6),
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  ),
+
+                const SizedBox(height: 28),
+
+                // ── FEATURES ─────────────────────────────────────────────
+                Text('Features',
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 17,
@@ -508,13 +604,6 @@ class _HomeScreenState extends State<HomeScreen>
                   childAspectRatio: 1.1,
                   children: const [
                     _FeatureCard(
-                      icon: Icons.biotech_rounded,
-                      title: 'AI Analysis',
-                      subtitle: 'Fusion result',
-                      color: Color(0xFF50AFCC),
-                      route: '/hydration',
-                    ),
-                    _FeatureCard(
                       icon: Icons.history_rounded,
                       title: 'History',
                       subtitle: 'Past records',
@@ -529,73 +618,94 @@ class _HomeScreenState extends State<HomeScreen>
                       route: '/profile',
                     ),
                     _FeatureCard(
+                      icon: Icons.bluetooth_rounded,
+                      title: 'Bracelet',
+                      subtitle: 'BLE connect',
+                      color: Color(0xFF34C759),
+                      route: '/bracelet',
+                    ),
+                    _FeatureCard(
                       icon: Icons.settings_rounded,
                       title: 'Settings',
                       subtitle: 'Preferences',
-                      color: Color(0xFF34C759),
+                      color: Color(0xFFFF6B6B),
                       route: '/settings',
                     ),
                   ],
                 ),
 
-                const SizedBox(height: 24),
-
-                // ── LAST ANALYSIS ─────────────────────────────────────────
-                if (hydration.lastResult != null) ...[
-                  Text(
-                    'Last Analysis',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 17,
-                      color: AppColors.textPrimaryOf(context),
-                      letterSpacing: -0.2,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: AppColors.cardOf(context),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                          color: AppColors.borderOf(context), width: 0.5),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            StatusBadge(
-                              status: hydration.lastResult!.finalStatus,
-                            ),
-                            const Spacer(),
-                            Icon(
-                              Icons.arrow_forward_ios_rounded,
-                              size: 13,
-                              color: AppColors.textMutedOf(context),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          hydration.lastResult!.advice,
-                          style: TextStyle(
-                            color: AppColors.textMutedOf(context),
-                            fontSize: 13,
-                            height: 1.5,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-
-                const SizedBox(height: 24),
+                const SizedBox(height: 30),
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// RESULT SQUARE
+// ═══════════════════════════════════════════════════════════════════════════
+
+class _ResultSquare extends StatelessWidget {
+  final String label;
+  final String status;
+  final double percentage;
+  final IconData icon;
+  final bool isMain;
+
+  const _ResultSquare({
+    required this.label,
+    required this.status,
+    required this.percentage,
+    required this.icon,
+    this.isMain = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = statusColor(status);
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: color.withValues(alpha: isMain ? 0.5 : 0.25),
+          width: isMain ? 1.5 : 0.8,
+        ),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, size: 22, color: color),
+          const SizedBox(height: 6),
+          Text('${percentage.toStringAsFixed(0)}%',
+            style: TextStyle(
+              fontSize: isMain ? 20 : 17,
+              fontWeight: FontWeight.w800,
+              color: color,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(status,
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 2),
+          Text(label,
+            style: TextStyle(
+              fontSize: 10,
+              color: AppColors.textMutedOf(context),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -609,31 +719,23 @@ class _SensorTile extends StatelessWidget {
   final IconData icon;
   final String label;
   final String value;
-
-  const _SensorTile({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
+  const _SensorTile(
+      {required this.icon, required this.label, required this.value});
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Icon(icon, size: 13, color: Colors.white70),
-            const SizedBox(width: 4),
-            Text(
-              label,
-              style: const TextStyle(color: Colors.white70, fontSize: 11),
-            ),
-          ],
-        ),
+        Row(children: [
+          Icon(icon, size: 13, color: Colors.white70),
+          const SizedBox(width: 4),
+          Text(label,
+              style:
+                  const TextStyle(color: Colors.white70, fontSize: 11)),
+        ]),
         const SizedBox(height: 2),
-        Text(
-          value,
+        Text(value,
           style: const TextStyle(
             color: Colors.white,
             fontSize: 14,
@@ -652,7 +754,6 @@ class _SensorTile extends StatelessWidget {
 class _WaterButton extends StatefulWidget {
   final double ml;
   final VoidCallback onTap;
-
   const _WaterButton({required this.ml, required this.onTap});
 
   @override
@@ -668,10 +769,9 @@ class _WaterButtonState extends State<_WaterButton>
   void initState() {
     super.initState();
     _ctrl = AnimationController(
-        vsync: this,
-        duration: const Duration(milliseconds: 120));
-    _scale = Tween<double>(begin: 1.0, end: 0.93).animate(
-        CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut));
+        vsync: this, duration: const Duration(milliseconds: 120));
+    _scale = Tween<double>(begin: 1.0, end: 0.93)
+        .animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut));
   }
 
   @override
@@ -683,7 +783,6 @@ class _WaterButtonState extends State<_WaterButton>
   @override
   Widget build(BuildContext context) {
     final primary = AppColors.primaryOf(context);
-
     return GestureDetector(
       onTapDown: (_) => _ctrl.forward(),
       onTapUp: (_) {
@@ -699,17 +798,14 @@ class _WaterButtonState extends State<_WaterButton>
             color: primary.withValues(alpha: 0.12),
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: primary.withValues(alpha: 0.25),
-              width: 1,
-            ),
+                color: primary.withValues(alpha: 0.25), width: 1),
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(Icons.water_drop_rounded, size: 22, color: primary),
               const SizedBox(height: 4),
-              Text(
-                '${widget.ml.toInt()} ml',
+              Text('${widget.ml.toInt()} ml',
                 style: TextStyle(
                   color: primary,
                   fontWeight: FontWeight.w700,
@@ -753,9 +849,7 @@ class _FeatureCard extends StatelessWidget {
           color: AppColors.cardOf(context),
           borderRadius: BorderRadius.circular(22),
           border: Border.all(
-            color: AppColors.borderOf(context),
-            width: 0.5,
-          ),
+              color: AppColors.borderOf(context), width: 0.5),
           boxShadow: [
             BoxShadow(
               color: color.withValues(alpha: 0.06),
@@ -779,18 +873,15 @@ class _FeatureCard extends StatelessWidget {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
+                Text(title,
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 14,
                     color: AppColors.textPrimaryOf(context),
-                    letterSpacing: -0.1,
                   ),
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  subtitle,
+                Text(subtitle,
                   style: TextStyle(
                     fontSize: 11,
                     color: AppColors.textMutedOf(context),
@@ -801,160 +892,6 @@ class _FeatureCard extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// START SESSION BUTTON
-// ═══════════════════════════════════════════════════════════════════════════
-
-class _StartSessionButton extends StatefulWidget {
-  const _StartSessionButton();
-
-  @override
-  State<_StartSessionButton> createState() => _StartSessionButtonState();
-}
-
-class _StartSessionButtonState extends State<_StartSessionButton> {
-  String _activity = 'Moderate';
-  bool _loading = false;
-
-  Future<void> _start() async {
-    setState(() => _loading = true);
-    final hydration = context.read<HydrationProvider>();
-    final ble = context.read<BleProvider>();
-
-    double? ambientTemp;
-    double? ambientHum;
-    if (ble.isConnected && ble.latestData != null) {
-      ambientTemp = ble.latestData!.ambientTemp;
-      ambientHum  = ble.latestData!.humidity;
-    }
-
-    final ok = await hydration.startSession(
-      activityLevel: _activity,
-      ambientTemperature: ambientTemp,
-      ambientHumidity: ambientHum,
-    );
-
-    setState(() => _loading = false);
-
-    if (ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('✅ Session started! Activity: $_activity'),
-          backgroundColor: AppColors.hydrated,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12)),
-        ),
-      );
-    } else if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            hydration.error ?? 'Failed to start session',
-          ),
-          backgroundColor: AppColors.dehydrated,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12)),
-        ),
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final primary = AppColors.primaryOf(context);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Activity selector
-        Text(
-          'Activity Level',
-          style: TextStyle(
-            fontSize: 11,
-            color: AppColors.textMutedOf(context),
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Row(
-          children: ['Low', 'Moderate', 'High'].map((a) {
-            final sel = a == _activity;
-            return Expanded(
-              child: GestureDetector(
-                onTap: () => setState(() => _activity = a),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  margin:
-                      EdgeInsets.only(right: a != 'High' ? 8 : 0),
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  decoration: BoxDecoration(
-                    color: sel
-                        ? primary
-                        : AppColors.surfaceOf(context),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: sel
-                          ? primary
-                          : AppColors.borderOf(context),
-                    ),
-                  ),
-                  child: Text(
-                    a,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: sel
-                          ? Colors.white
-                          : AppColors.textMutedOf(context),
-                    ),
-                  ),
-                ),
-              ),
-            );
-          }).toList(),
-        ),
-        const SizedBox(height: 10),
-
-        // Start button
-        SizedBox(
-          width: double.infinity,
-          child: ElevatedButton.icon(
-            onPressed: _loading ? null : _start,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: primary,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
-              elevation: 0,
-            ),
-            icon: _loading
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Icon(Icons.play_arrow_rounded, size: 20),
-            label: Text(
-              _loading ? 'Starting...' : 'Start Session',
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

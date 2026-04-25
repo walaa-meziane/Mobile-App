@@ -268,13 +268,74 @@ def calculate_final_percentage(body_percentage, skin_percentage):
     return round((body_percentage + skin_percentage) / 2, 1)
 
 
-def get_advice(status, percentage=None):
+def get_advice(status, percentage=None, body_status=None, skin_status=None,
+               remaining_water_ml=None, body_percentage=None, skin_percentage=None):
     """
-    نصيحة حسب الحالة النهائية
+    نصيحة ذكية بناءً على Body + Skin معاً
     """
+    # ── HYDRATED ──────────────────────────────────────────────────────────
     if status == "Hydrated":
-        return "Great job! You're well hydrated. Keep up your routine."
+        if body_percentage and body_percentage >= 90:
+            return (
+                "Excellent hydration! 💧 Your body and skin are well hydrated. "
+                "Keep drinking water regularly to maintain this level."
+            )
+        return (
+            "Great job! 🌊 You're well hydrated. "
+            "Keep up your routine and drink water every 2 hours."
+        )
+
+    # ── WARNING ───────────────────────────────────────────────────────────
     elif status == "Warning":
-        return "You're getting low on water. Drink some water now."
+        # Body OK لكن Skin جافة
+        if body_status == "Hydrated" and skin_status == "Dehydrated":
+            remaining = f"{remaining_water_ml:.0f} ml" if remaining_water_ml else "more water"
+            return (
+                f"⚠️ Your body hydration is good, but your skin needs attention. "
+                f"Drink {remaining} and consider using a moisturizer. "
+                f"Avoid direct sunlight and stay in a cool environment."
+            )
+        # Body جاف لكن Skin OK
+        elif body_status == "Dehydrated" and skin_status == "Hydrated":
+            remaining = f"{remaining_water_ml:.0f} ml" if remaining_water_ml else "more water"
+            return (
+                f"⚠️ Your skin is hydrated but your body needs more water. "
+                f"Drink {remaining} to reach your daily goal. "
+                f"Try to drink a full glass of water right now."
+            )
+        # كلاهما Warning
+        else:
+            remaining = f"{remaining_water_ml:.0f} ml" if remaining_water_ml else "more water"
+            return (
+                f"⚠️ Your hydration level is dropping. "
+                f"Drink {remaining} to reach your daily goal. "
+                f"Take a break, drink water, and rest in a cool place."
+            )
+
+    # ── DEHYDRATED ────────────────────────────────────────────────────────
     else:
-        return "You may be dehydrated. Drink water immediately!"
+        # كلاهما Dehydrated
+        if body_status == "Dehydrated" and skin_status == "Dehydrated":
+            remaining = f"{remaining_water_ml:.0f} ml" if remaining_water_ml else "water"
+            return (
+                f"🚨 Critical dehydration detected in both body and skin! "
+                f"Drink {remaining} immediately. "
+                f"Stop physical activity, rest in a cool place, "
+                f"and apply moisturizer to your skin. "
+                f"Seek medical attention if symptoms persist."
+            )
+        # Body Dehydrated
+        elif body_status == "Dehydrated":
+            remaining = f"{remaining_water_ml:.0f} ml" if remaining_water_ml else "water"
+            return (
+                f"🚨 Your body is severely dehydrated! "
+                f"Drink {remaining} right now. "
+                f"Avoid caffeine and alcohol. Rest immediately."
+            )
+        # Skin Dehydrated
+        else:
+            return (
+                f"🚨 Your skin is severely dehydrated! "
+                f"Drink water immediately and apply moisturizer. "
+                f"Avoid sun exposure and stay in a humid environment."
+            )

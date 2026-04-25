@@ -40,15 +40,20 @@ class _HistoryScreenState extends State<HistoryScreen>
     return Scaffold(
       backgroundColor: AppColors.backgroundOf(context),
       appBar: AppBar(
-        backgroundColor: AppColors.surfaceOf(context),
+        backgroundColor: AppColors.backgroundOf(context),
         elevation: 0,
-        title: Text(
-          'History',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: AppColors.textPrimaryOf(context),
-          ),
-        ),
+        surfaceTintColor: Colors.transparent,
+        leading: Navigator.canPop(context)
+            ? IconButton(
+                icon: Icon(
+                  Icons.arrow_back_ios_rounded,
+                  color: AppColors.textPrimaryOf(context),
+                  size: 20,
+                ),
+                onPressed: () => Navigator.pop(context),
+              )
+            : null,
+        title: const SizedBox.shrink(),
         bottom: TabBar(
           controller: _tab,
           indicatorColor: primary,
@@ -794,3 +799,4 @@ class _EmptyState extends StatelessWidget {
     );
   }
 }
+

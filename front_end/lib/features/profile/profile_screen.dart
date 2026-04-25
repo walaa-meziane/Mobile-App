@@ -123,6 +123,22 @@ class _ProfileScreenState extends State<ProfileScreen>
 
     return Scaffold(
       backgroundColor: AppColors.backgroundOf(context),
+      appBar: AppBar(
+        backgroundColor: AppColors.backgroundOf(context),
+        elevation: 0,
+        surfaceTintColor: Colors.transparent,
+        leading: Navigator.canPop(context)
+            ? IconButton(
+                icon: Icon(
+                  Icons.arrow_back_ios_rounded,
+                  color: AppColors.textPrimaryOf(context),
+                  size: 20,
+                ),
+                onPressed: () => Navigator.pop(context),
+              )
+            : null,
+        title: const SizedBox.shrink(),
+      ),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
@@ -565,12 +581,13 @@ class _StatChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final primary = AppColors.primaryOf(context);
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14),
+        padding: const EdgeInsets.symmetric(vertical: 12),
         decoration: BoxDecoration(
           color: AppColors.cardOf(context),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: AppColors.borderOf(context),
             width: 0.5,
@@ -578,24 +595,18 @@ class _StatChip extends StatelessWidget {
         ),
         child: Column(
           children: [
-            Icon(
-              icon,
-              size: 20,
-              color: AppColors.primaryOf(context),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              value,
+            Icon(icon, size: 18, color: primary),
+            const SizedBox(height: 4),
+            Text(value,
               style: TextStyle(
-                fontSize: 15,
+                fontSize: 13,
                 fontWeight: FontWeight.w700,
                 color: AppColors.textPrimaryOf(context),
               ),
             ),
-            Text(
-              label,
+            Text(label,
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 10,
                 color: AppColors.textMutedOf(context),
               ),
             ),

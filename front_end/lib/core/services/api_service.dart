@@ -12,7 +12,7 @@ class ApiException implements Exception {
 }
 
 class ApiService {
-  static String baseUrl = 'http://127.0.0.1:8000'; // Android emulator
+  static String baseUrl = 'http://localhost:8000'; // Android emulator
   // static String baseUrl = 'http://127.0.0.1:8000'; // iOS / Web
 
   static Future<Map<String, String>> _headers({bool auth = false}) async {

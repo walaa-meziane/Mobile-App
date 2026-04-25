@@ -67,15 +67,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Scaffold(
       backgroundColor: AppColors.backgroundOf(context),
       appBar: AppBar(
-        backgroundColor: AppColors.surfaceOf(context),
+        backgroundColor: AppColors.backgroundOf(context),
         elevation: 0,
-        title: Text(
-          'Settings',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: AppColors.textPrimaryOf(context),
-          ),
-        ),
+        surfaceTintColor: Colors.transparent,
+        leading: Navigator.canPop(context)
+            ? IconButton(
+                icon: Icon(
+                  Icons.arrow_back_ios_rounded,
+                  color: AppColors.textPrimaryOf(context),
+                  size: 20,
+                ),
+                onPressed: () => Navigator.pop(context),
+              )
+            : null,
+        title: const SizedBox.shrink(),
       ),
       body: ListView(
         padding: const EdgeInsets.all(20),

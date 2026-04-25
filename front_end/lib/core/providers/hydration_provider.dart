@@ -22,11 +22,9 @@ class HydrationProvider extends ChangeNotifier {
   String? get error => _error;
   double get recommendedGoal => _recommendedGoal;
 
-  // ماء مستهلك من الـ session
   double get waterConsumedToday =>
-      _currentSession?.waterConsumedMl ?? 0.0;
+      _currentSession?.totalConsumedMl ?? 0.0;
 
-  // نسبة التقدم 0.0 - 1.0
   double get progressPercent =>
       _recommendedGoal > 0
           ? (waterConsumedToday / _recommendedGoal).clamp(0.0, 1.0)
@@ -43,6 +41,7 @@ class HydrationProvider extends ChangeNotifier {
     required String activityLevel,
     double? ambientTemperature,
     double? ambientHumidity,
+    double pendingWaterMl = 0,
   }) async {
     _isLoading = true;
     _error = null;
@@ -54,9 +53,16 @@ class HydrationProvider extends ChangeNotifier {
         ambientHumidity: ambientHumidity,
       );
       await refreshCurrentSession();
+
+      if (pendingWaterMl > 0) {
+        await ApiService.logWater(pendingWaterMl);
+        await refreshCurrentSession();
+      }
+
       return true;
     } on ApiException catch (e) {
       _error = e.message;
+      notifyListeners();
       return false;
     } finally {
       _isLoading = false;
@@ -66,13 +72,16 @@ class HydrationProvider extends ChangeNotifier {
 
   Future<bool> endSession() async {
     _isLoading = true;
+    _error = null;
     notifyListeners();
     try {
       await ApiService.endSession();
       _currentSession = null;
+      notifyListeners();
       return true;
     } on ApiException catch (e) {
       _error = e.message;
+      notifyListeners();
       return false;
     } finally {
       _isLoading = false;
@@ -83,11 +92,11 @@ class HydrationProvider extends ChangeNotifier {
   Future<void> refreshCurrentSession() async {
     try {
       final data = await ApiService.getCurrentSession();
-      // لو ما في session نشطة → data['active_session'] == null
       if (data['active_session'] == null) {
         _currentSession = null;
       } else {
-        _currentSession = HydrationSession.fromJson(data);
+        _currentSession =
+            HydrationSession.fromJson(data['active_session']);
       }
       notifyListeners();
     } catch (_) {
@@ -98,9 +107,8 @@ class HydrationProvider extends ChangeNotifier {
 
   Future<bool> logWater(double amount) async {
     try {
-      final result = await ApiService.logWater(amount);
+      await ApiService.logWater(amount);
       await refreshCurrentSession();
-      notifyListeners();
       return true;
     } on ApiException catch (e) {
       _error = e.message;
@@ -111,24 +119,51 @@ class HydrationProvider extends ChangeNotifier {
 
   // ── DASHBOARD ─────────────────────────────────────────────────────────────
 
+  // ✅ دالة واحدة فقط
   Future<void> loadDashboard({UserProfile? profile}) async {
     try {
-      // أولاً: نحدّث الـ session الحالية
       await refreshCurrentSession();
 
-      // ثانياً: نحاول نجيب آخر body record للـ goal
       final data = await ApiService.getBodyDashboard();
       final latest = data['latest_record'];
       if (latest != null) {
         final record = BodyHydrationRecord.fromJson(latest);
         _recommendedGoal = record.recommendedWaterGoalMl;
       }
+
+      // ✅ نجيب آخر نتيجة AI
+      await _loadLastResult();
+
       notifyListeners();
     } catch (_) {}
   }
 
+  // ✅ تجيب آخر نتيجة AI من Backend
+  Future<void> _loadLastResult() async {
+    try {
+      final history = await ApiService.getFinalHistory();
+      if (history.isNotEmpty) {
+        final latest = history.first;
+        _lastResult = AnalysisResult(
+          bodyStatus:        latest['body_record']?['predicted_hydration_level'] ?? '',
+          bodyPercentage:    (latest['body_record']?['hydration_percentage'] as num?)?.toDouble() ?? 0.0,
+          bodyConfidence:    0.0,
+          skinStatus:        latest['skin_record']?['predicted_hydration_level'] ?? '',
+          skinPercentage:    (latest['skin_record']?['hydration_percentage'] as num?)?.toDouble() ?? 0.0,
+          skinConfidence:    0.0,
+          finalStatus:       latest['final_status'] ?? '',
+          finalPercentage:   (latest['final_percentage'] as num?)?.toDouble() ?? 0.0,
+          advice:            latest['advice'] ?? '',
+          vibrate:           false,
+          remainingWaterMl:  0.0,
+          recommendedGoalMl: 0.0,
+        );
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
   // ── ANALYSIS ──────────────────────────────────────────────────────────────
-  // ✅ مبسّط - نرسل Skin data فقط، Body data من session تلقائياً
 
   Future<AnalysisResult?> analyzeFinal({
     required double electricalCapacitance,
@@ -150,7 +185,6 @@ class HydrationProvider extends ChangeNotifier {
       );
       _lastResult = AnalysisResult.fromJson(data);
 
-      // تحديث الـ goal من النتيجة
       if (_lastResult!.recommendedGoalMl > 0) {
         _recommendedGoal = _lastResult!.recommendedGoalMl;
       }
@@ -191,4 +225,4 @@ class HydrationProvider extends ChangeNotifier {
       notifyListeners();
     }
   }
-}
+} 

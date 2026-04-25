@@ -52,10 +52,8 @@ class BleService {
 
   Future<void> connect(BluetoothDevice device) async {
     _device = device;
-
     await device.connect(autoConnect: false);
 
-    // اكتشاف الـ Services
     final services = await device.discoverServices();
 
     for (final service in services) {
@@ -66,7 +64,6 @@ class BleService {
 
           if (uuid == sensorCharUuid.toLowerCase()) {
             _sensorChar = char;
-            // تفعيل الـ Notifications لاستقبال البيانات
             await char.setNotifyValue(true);
             _notifySub = char.onValueReceived.listen(_onRawData);
           }
@@ -94,27 +91,44 @@ class BleService {
 
   Future<void> sendVibrate() async {
     if (_vibrateChar == null) return;
-    // نرسل byte واحد = 1 لتشغيل الاهتزاز
     await _vibrateChar!.write([0x01], withoutResponse: false);
   }
 
   // ── PARSE DATA ───────────────────────────────────────────────────────────
+  // ✅ ESP32 يرسل:
+  // "Body Temp :36.5,Air Temp :25.0,Air Humidity :55.0,skin conductance :0.80,Electrical Capacitance :45.00"
 
   void _onRawData(List<int> raw) {
-    // البيانات القادمة من ESP32 بصيغة CSV:
-    // "capacitance,skinTemp,conductance,humidity,ambientTemp"
     try {
       final str = String.fromCharCodes(raw).trim();
-      final parts = str.split(',');
 
+      // ✅ استخرج القيم بعد الـ ':'
+      final parts = str.split(',');
       if (parts.length < 5) return;
 
+      double? parseValue(String part) {
+        final colonIndex = part.indexOf(':');
+        if (colonIndex == -1) return null;
+        return double.tryParse(part.substring(colonIndex + 1).trim());
+      }
+
+      final skinTemp    = parseValue(parts[0]); // Body Temp
+      final ambientTemp = parseValue(parts[1]); // Air Temp
+      final humidity    = parseValue(parts[2]); // Air Humidity
+      final conductance = parseValue(parts[3]); // Skin Conductance
+      final capacitance = parseValue(parts[4]); // Electrical Capacitance
+
+      if (skinTemp == null || ambientTemp == null ||
+          humidity == null || conductance == null || capacitance == null) {
+        return;
+      }
+
       final data = BracelatData(
-        capacitance:  double.parse(parts[0]),
-        skinTemp:     double.parse(parts[1]),
-        conductance:  double.parse(parts[2]),
-        humidity:     double.parse(parts[3]),
-        ambientTemp:  double.parse(parts[4]),
+        capacitance:  capacitance,
+        skinTemp:     skinTemp,
+        conductance:  conductance,
+        humidity:     humidity,
+        ambientTemp:  ambientTemp,
       );
 
       _dataController.add(data);
