@@ -55,6 +55,7 @@ class AuthProvider extends ChangeNotifier {
     required DateTime dateOfBirth,
     required double weight,
     required String gender,
+    double? height, // ✅ جديد
   }) async {
     _isLoading = true;
     _error = null;
@@ -62,18 +63,21 @@ class AuthProvider extends ChangeNotifier {
     try {
       await ApiService.register(username, email, password);
       final success = await login(username, password);
-      
+
       if (success) {
         final now = DateTime.now();
         int age = now.year - dateOfBirth.year;
-        if (now.month < dateOfBirth.month || (now.month == dateOfBirth.month && now.day < dateOfBirth.day)) {
+        if (now.month < dateOfBirth.month ||
+            (now.month == dateOfBirth.month &&
+                now.day < dateOfBirth.day)) {
           age--;
         }
-        
+
         await updateProfile({
-          'age': age,
+          'age':    age,
           'weight': weight,
           'gender': gender,
+          if (height != null) 'height': height, // ✅ جديد
         });
       }
       return success;
@@ -118,6 +122,8 @@ class AuthProvider extends ChangeNotifier {
   Future<void> logout() async {
     await AuthService.clearTokens();
     _profile = null;
+    _isLoading = false;
+    _error = null;
     notifyListeners();
   }
 }

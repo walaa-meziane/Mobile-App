@@ -3,8 +3,10 @@ import 'package:provider/provider.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
 import '../../core/constants/app_theme.dart';
+import '../../core/utils/advice_translator.dart';
 import '../../core/providers/hydration_provider.dart';
 import '../../models/hydration_models.dart';
+import 'package:easy_localization/easy_localization.dart';
 
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key});
@@ -60,10 +62,10 @@ class _HistoryScreenState extends State<HistoryScreen>
           indicatorWeight: 3,
           labelColor: primary,
           unselectedLabelColor: AppColors.textMutedOf(context),
-          tabs: const [
-            Tab(text: 'Final'),
-            Tab(text: 'Body'),
-            Tab(text: 'Skin'),
+          tabs: [
+            Tab(text: 'global'.tr()),
+            Tab(text: 'body'.tr()),
+            Tab(text: 'skin'.tr()),
           ],
         ),
       ),
@@ -96,7 +98,7 @@ class _FinalHistoryTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (records.isEmpty) {
-      return const _EmptyState(label: 'No analysis records yet.');
+      return _EmptyState(label: 'no_records'.tr());
     }
     return ListView(
       padding: const EdgeInsets.all(20),
@@ -104,7 +106,7 @@ class _FinalHistoryTab extends StatelessWidget {
         _StatusChart(
           data: records.map((r) => r.finalStatus).toList(),
           dates: records.map((r) => r.createdAt).toList(),
-          title: 'Fusion Results Over Time',
+          title: 'global_results_over_time'.tr(),
         ),
         const SizedBox(height: 20),
         ...records.map((r) => _FinalRecordCard(record: r)),
@@ -153,7 +155,7 @@ class _FinalRecordCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  record.finalStatus,
+                  record.finalStatus.tr(),
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 15,
@@ -162,7 +164,13 @@ class _FinalRecordCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  record.advice,
+                  getLocalizedAdvice(
+                    finalStatus: record.finalStatus,
+                    bodyStatus: record.bodyRecord?.predictedHydrationLevel ?? 'Hydrated',
+                    skinStatus: record.skinRecord?.predictedHydrationLevel ?? 'Hydrated',
+                    bodyPercentage: record.bodyRecord?.hydrationPercentage ?? 100.0,
+                    remainingWaterMl: record.bodyRecord?.remainingWaterMl ?? 0.0,
+                  ),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -223,7 +231,7 @@ class _BodyHistoryTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (records.isEmpty) {
-      return const _EmptyState(label: 'No body analysis records yet.');
+      return _EmptyState(label: 'no_body_records'.tr());
     }
     return ListView(
       padding: const EdgeInsets.all(20),
@@ -271,7 +279,7 @@ class _BodyRecordCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
-                  record.predictedHydrationLevel,
+                  record.predictedHydrationLevel.tr(),
                   style: TextStyle(
                     color: color,
                     fontWeight: FontWeight.bold,
@@ -392,7 +400,7 @@ class _SkinHistoryTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (records.isEmpty) {
-      return const _EmptyState(label: 'No skin analysis records yet.');
+      return _EmptyState(label: 'no_skin_records'.tr());
     }
     return ListView(
       padding: const EdgeInsets.all(20),
@@ -402,7 +410,7 @@ class _SkinHistoryTab extends StatelessWidget {
               .map((r) => r.predictedHydrationLevel)
               .toList(),
           dates: records.map((r) => r.createdAt).toList(),
-          title: 'Skin Hydration Over Time',
+          title: 'skin_history_over_time'.tr(),
         ),
         const SizedBox(height: 20),
         ...records.map((r) => _SkinRecordCard(record: r)),
@@ -453,7 +461,7 @@ class _SkinRecordCard extends StatelessWidget {
                 Row(
                   children: [
                     Text(
-                      record.predictedHydrationLevel,
+                      record.predictedHydrationLevel.tr(),
                       style: TextStyle(
                         color: color,
                         fontWeight: FontWeight.bold,
@@ -484,8 +492,8 @@ class _SkinRecordCard extends StatelessWidget {
                 const SizedBox(height: 4),
                 if (record.skinTemperature != null)
                   Text(
-                    'Skin: ${record.skinTemperature!.toStringAsFixed(1)}°C  '
-                    'Cap: ${record.electricalCapacitance?.toStringAsFixed(1)} pF',
+                    '${'skin'.tr()}: ${record.skinTemperature!.toStringAsFixed(1)}°C  '
+                    '${'cap'.tr()}: ${record.electricalCapacitance?.toStringAsFixed(1)} pF',
                     style: TextStyle(
                       color: AppColors.textMutedOf(context),
                       fontSize: 12,
@@ -668,7 +676,7 @@ class _WaterIntakeChart extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Water Intake vs Goal',
+            'water_intake_vs_goal'.tr(),
             style: TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: 13,
@@ -678,9 +686,9 @@ class _WaterIntakeChart extends StatelessWidget {
           const SizedBox(height: 4),
           Row(
             children: [
-              _Legend(color: primary, label: 'Consumed'),
+              _Legend(color: primary, label: 'consumed'.tr()),
               const SizedBox(width: 16),
-              const _Legend(color: AppColors.warning, label: 'Goal'),
+              _Legend(color: AppColors.warning, label: 'goal'.tr()),
             ],
           ),
           const SizedBox(height: 8),

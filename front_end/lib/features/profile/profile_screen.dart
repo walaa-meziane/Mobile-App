@@ -4,6 +4,7 @@ import '../../core/constants/app_theme.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/providers/hydration_provider.dart';
 import '../../widgets/custom_button.dart';
+import 'package:easy_localization/easy_localization.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -68,8 +69,8 @@ class _ProfileScreenState extends State<ProfileScreen>
   // ── Height display helper ──────────────────────────────────────────────
   String _formatHeight(double? h) {
     if (h == null) return '—';
-    if (h < 3) return '${(h * 100).toStringAsFixed(0)} cm';
-    return '${h.toStringAsFixed(0)} cm';
+    if (h < 3) return '${(h * 100).toStringAsFixed(0)} ${'cm'.tr()}';
+    return '${h.toStringAsFixed(0)} ${'cm'.tr()}';
   }
 
   Future<void> _save() async {
@@ -92,7 +93,7 @@ class _ProfileScreenState extends State<ProfileScreen>
       setState(() => _editing = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('Profile updated ✅'),
+          content: Text('profile_updated'.tr()),
           backgroundColor: AppColors.hydrated,
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(
@@ -102,7 +103,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(auth.error ?? 'Update failed'),
+          content: Text(auth.error ?? 'update_failed'.tr()),
           backgroundColor: AppColors.dehydrated,
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(
@@ -151,7 +152,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    'Profile',
+                    'profile'.tr(),
                     style: TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.w800,
@@ -174,7 +175,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                       color: _editing ? AppColors.dehydrated : primary,
                     ),
                     label: Text(
-                      _editing ? 'Cancel' : 'Edit',
+                      _editing ? 'cancel'.tr() : 'edit'.tr(),
                       style: TextStyle(
                         color: _editing ? AppColors.dehydrated : primary,
                         fontWeight: FontWeight.w600,
@@ -284,8 +285,8 @@ class _ProfileScreenState extends State<ProfileScreen>
                           const SizedBox(width: 6),
                           Text(
                             isComplete
-                                ? 'Profile Complete'
-                                : 'Complete your profile',
+                                ? 'profile_complete'.tr()
+                                : 'complete_your_profile'.tr(),
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
@@ -308,20 +309,20 @@ class _ProfileScreenState extends State<ProfileScreen>
                 Row(
                   children: [
                     _StatChip(
-                      label: 'Age',
-                      value: '${profile!.age}y',
+                      label: 'age'.tr(),
+                      value: '${profile!.age}${'years_short'.tr()}',
                       icon: Icons.cake_rounded,
                     ),
                     const SizedBox(width: 10),
                     _StatChip(
-                      label: 'Weight',
+                      label: 'weight'.tr(),
                       value:
-                          '${profile.weight?.toStringAsFixed(0)}kg',
+                          '${profile.weight?.toStringAsFixed(0)} ${'kg'.tr()}',
                       icon: Icons.monitor_weight_rounded,
                     ),
                     const SizedBox(width: 10),
                     _StatChip(
-                      label: 'Height',
+                      label: 'height'.tr(),
                       value: _formatHeight(profile.height),
                       icon: Icons.height_rounded,
                     ),
@@ -332,7 +333,7 @@ class _ProfileScreenState extends State<ProfileScreen>
 
               // ── PERSONAL INFO ──────────────────────────────────────────
               Text(
-                'Personal Information',
+                'personal_info'.tr(),
                 style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w700,
@@ -356,22 +357,22 @@ class _ProfileScreenState extends State<ProfileScreen>
                     children: [
                       _buildField(
                         ctrl: _ageCtrl,
-                        label: 'Age',
+                        label: 'age'.tr(),
                         icon: Icons.cake_rounded,
                         enabled: _editing,
                         keyboard: TextInputType.number,
                         validator: (v) {
                           if (v == null || v.isEmpty) return null;
                           final val = int.tryParse(v);
-                          if (val == null) return 'Invalid age';
-                          if (val < 5 || val > 120) return 'Age must be 5-120';
+                          if (val == null) return 'invalid_age'.tr();
+                          if (val < 5 || val > 120) return 'age_must_be'.tr();
                           return null;
                         },
                       ),
                       const SizedBox(height: 16),
                       _buildField(
                         ctrl: _weightCtrl,
-                        label: 'Weight (kg)',
+                        label: 'weight_kg'.tr(),
                         icon: Icons.monitor_weight_rounded,
                         enabled: _editing,
                         keyboard: const TextInputType.numberWithOptions(
@@ -379,9 +380,9 @@ class _ProfileScreenState extends State<ProfileScreen>
                         validator: (v) {
                           if (v == null || v.isEmpty) return null;
                           final val = double.tryParse(v);
-                          if (val == null) return 'Invalid weight';
+                          if (val == null) return 'invalid_weight'.tr();
                           if (val < 20 || val > 300) {
-                            return 'Weight must be 20-300 kg';
+                            return 'weight_range'.tr();
                           }
                           return null;
                         },
@@ -389,8 +390,8 @@ class _ProfileScreenState extends State<ProfileScreen>
                       const SizedBox(height: 16),
                       _buildField(
                         ctrl: _heightCtrl,
-                        label: 'Height (cm)',
-                        hint: 'e.g. 165',
+                        label: 'height_cm'.tr(),
+                        hint: 'height_hint'.tr(),
                         icon: Icons.height_rounded,
                         enabled: _editing,
                         keyboard: const TextInputType.numberWithOptions(
@@ -398,9 +399,9 @@ class _ProfileScreenState extends State<ProfileScreen>
                         validator: (v) {
                           if (v == null || v.isEmpty) return null;
                           final val = double.tryParse(v);
-                          if (val == null) return 'Invalid height';
+                          if (val == null) return 'invalid_height'.tr();
                           if (val < 50 || val > 250) {
-                            return 'Enter height in cm (e.g. 165)';
+                            return 'enter_height_cm'.tr();
                           }
                           return null;
                         },
@@ -434,7 +435,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                                     size: 18, color: primary),
                                 const SizedBox(width: 12),
                                 Text(
-                                  'Gender',
+                                  'gender'.tr(),
                                   style: TextStyle(
                                     color: AppColors.textMutedOf(context),
                                     fontSize: 15,
@@ -447,6 +448,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                               fontSize: 15,
                             ),
                             items: ['Male', 'Female'].map((g) {
+                              final label = g == 'Male' ? 'gender_male'.tr() : 'gender_female'.tr();
                               return DropdownMenuItem(
                                 value: g,
                                 child: Row(
@@ -454,7 +456,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                                     Icon(Icons.person_rounded,
                                         size: 18, color: primary),
                                     const SizedBox(width: 12),
-                                    Text(g),
+                                    Text(label),
                                   ],
                                 ),
                               );
@@ -481,7 +483,7 @@ class _ProfileScreenState extends State<ProfileScreen>
               // ── SAVE BUTTON ────────────────────────────────────────────
               if (_editing) ...[
                 AppButton(
-                  label: 'Save Profile',
+                  label: 'save_changes'.tr(),
                   icon: Icons.save_rounded,
                   isLoading: auth.isLoading,
                   onPressed: _save,

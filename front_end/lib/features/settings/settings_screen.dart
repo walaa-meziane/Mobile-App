@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 import '../../core/constants/app_theme.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/providers/theme_provider.dart';
+import '../../core/providers/hydration_provider.dart';
+import 'package:easy_localization/easy_localization.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -27,22 +29,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
         backgroundColor: surfaceColor,
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20)),
-        title: Text('Sign Out',
+        title: Text('sign_out'.tr(),
             style: TextStyle(
                 color: textPrimary, fontWeight: FontWeight.w700)),
         content: Text(
-          'Are you sure you want to sign out?',
+          'sign_out_confirm'.tr(),
           style: TextStyle(color: textMuted, fontSize: 14),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: Text('Cancel',
+            child: Text('btn_cancel'.tr(),
                 style: TextStyle(color: textMuted)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Sign Out',
+            child: Text('sign_out'.tr(),
                 style: TextStyle(
                     color: AppColors.dehydrated,
                     fontWeight: FontWeight.w700)),
@@ -53,6 +55,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     if (confirm == true && mounted) {
       final nav = Navigator.of(context);
+      // ✅ صفّر HydrationProvider
+      context.read<HydrationProvider>().clearAll();
       await context.read<AuthProvider>().logout();
       nav.pushReplacementNamed('/auth');
     }
@@ -88,7 +92,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
           // ── 1. APPEARANCE ───────────────────────────────────────────────
           _Section(
-            title: 'Appearance',
+            title: 'appearance'.tr(),
             icon: Icons.palette_rounded,
             children: [
               _SwitchTile(
@@ -99,13 +103,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   color: primary,
                   size: 22,
                 ),
-                label: 'Dark Mode',
+                label: 'dark_mode'.tr(),
                 subtitle: theme.isDark
-                    ? 'Currently using dark theme'
-                    : 'Currently using light theme',
+                    ? 'dark_mode_on'.tr()
+                    : 'dark_mode_off'.tr(),
                 value: theme.isDark,
                 activeColor: primary,
                 onChanged: (_) => theme.toggle(),
+              ),
+              Divider(height: 1, color: AppColors.borderOf(context)),
+              _LanguageTile(
+                currentLang: context.locale.languageCode,
+                onChanged: (val) {
+                  if (val != null) context.setLocale(Locale(val));
+                },
               ),
             ],
           ),
@@ -114,16 +125,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
           // ── 2. NOTIFICATIONS ────────────────────────────────────────────
           _Section(
-            title: 'Notifications',
+            title: 'notifications'.tr(),
             icon: Icons.notifications_rounded,
             children: [
               _NotificationInfoBanner(),
               _SwitchTile(
                 leading: const Icon(Icons.water_drop_rounded,
                     color: AppColors.dehydrated, size: 22),
-                label: 'Dehydration Alerts',
-                subtitle:
-                    'Get notified when AI detects dehydration',
+                label: 'notif_dehydration'.tr(),
+                subtitle: 'notif_dehydration_sub'.tr(),
                 value: _dehydrationAlerts,
                 activeColor: AppColors.dehydrated,
                 onChanged: (v) =>
@@ -134,8 +144,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _SwitchTile(
                 leading: Icon(Icons.timer_rounded,
                     color: primary, size: 22),
-                label: 'Session Reminders',
-                subtitle: 'Remind to log water every 2 hours',
+                label: 'notif_reminders'.tr(),
+                subtitle: 'notif_reminders_sub'.tr(),
                 value: _sessionReminders,
                 activeColor: primary,
                 onChanged: (v) =>
@@ -146,8 +156,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _SwitchTile(
                 leading: const Icon(Icons.flag_rounded,
                     color: AppColors.hydrated, size: 22),
-                label: 'Daily Goal Alerts',
-                subtitle: 'Notify when you reach your daily goal',
+                label: 'daily_goal_alerts'.tr(),
+                subtitle: 'daily_goal_alerts_sub'.tr(),
                 value: _dailyGoalAlerts,
                 activeColor: AppColors.hydrated,
                 onChanged: (v) =>
@@ -160,58 +170,58 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
           // ── 3. HELP & TIPS ──────────────────────────────────────────────
           _Section(
-            title: 'Help & Tips',
+            title: 'help_and_tips'.tr(),
             icon: Icons.help_outline_rounded,
             children: [
               _HelpTile(
                 icon: Icons.play_circle_outline_rounded,
                 color: primary,
-                title: 'How to use the app',
-                steps: const [
-                  '1. Complete your profile (age, weight, gender)',
-                  '2. Connect your bracelet via Bluetooth',
-                  '3. Go to AI Analysis → Start a Session',
-                  '4. Log water every time you drink',
-                  '5. Run AI Analysis to check your hydration',
+                title: 'how_to_use_app'.tr(),
+                steps: [
+                  'how_to_use_step1'.tr(),
+                  'how_to_use_step2'.tr(),
+                  'how_to_use_step3'.tr(),
+                  'how_to_use_step4'.tr(),
+                  'how_to_use_step5'.tr(),
                 ],
               ),
               Divider(height: 1, color: AppColors.borderOf(context)),
               _HelpTile(
                 icon: Icons.bluetooth_rounded,
                 color: const Color(0xFF6C63FF),
-                title: 'Connecting the bracelet',
-                steps: const [
-                  '1. Turn on the ESP32 bracelet',
-                  '2. Go to Home → tap "Connect" button',
-                  '3. Wait for scanning to find the device',
-                  '4. Tap "Connect" next to your bracelet',
-                  '5. Wait for the green "Connected" status',
+                title: 'connecting_bracelet'.tr(),
+                steps: [
+                  'connecting_step1'.tr(),
+                  'connecting_step2'.tr(),
+                  'connecting_step3'.tr(),
+                  'connecting_step4'.tr(),
+                  'connecting_step5'.tr(),
                 ],
               ),
               Divider(height: 1, color: AppColors.borderOf(context)),
               _HelpTile(
                 icon: Icons.psychology_rounded,
                 color: const Color(0xFF9C27B0),
-                title: 'How the AI works',
-                steps: const [
-                  '🧠 Body Model: uses your water intake vs daily goal',
-                  '💧 Skin Model: uses sensor data from the bracelet',
-                  '🔀 Fusion: combines both results for final status',
-                  '📊 Results: Hydrated / Warning / Dehydrated',
-                  '⚡ Vibration: bracelet vibrates if dehydrated',
+                title: 'how_ai_works'.tr(),
+                steps: [
+                  'ai_step1'.tr(),
+                  'ai_step2'.tr(),
+                  'ai_step3'.tr(),
+                  'ai_step4'.tr(),
+                  'ai_step5'.tr(),
                 ],
               ),
               Divider(height: 1, color: AppColors.borderOf(context)),
               _HelpTile(
                 icon: Icons.calculate_rounded,
                 color: AppColors.hydrated,
-                title: 'How your daily goal is calculated',
-                steps: const [
-                  '📐 Base: Weight (kg) × 35 ml',
-                  '🏃 Activity: +0ml / +350ml / +600ml',
-                  '🌡️ Weather: -200ml / +0ml / +500ml',
-                  '♀️ Gender: Female -200ml adjustment',
-                  '🎂 Age: factor applied after 30 & 55 years',
+                title: 'how_goal_calculated'.tr(),
+                steps: [
+                  'goal_step1'.tr(),
+                  'goal_step2'.tr(),
+                  'goal_step3'.tr(),
+                  'goal_step4'.tr(),
+                  'goal_step5'.tr(),
                 ],
               ),
             ],
@@ -221,18 +231,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
           // ── 4. ACCOUNT ──────────────────────────────────────────────────
           _Section(
-            title: 'Account',
+            title: 'account'.tr(),
             icon: Icons.person_outline_rounded,
             children: [
               _InfoRow(
                 icon: Icons.person_rounded,
-                label: 'Signed in as',
+                label: 'edit_profile'.tr(),
                 value: auth.profile?.username ?? '—',
               ),
               Divider(height: 1, color: AppColors.borderOf(context)),
               _InfoRow(
                 icon: Icons.email_outlined,
-                label: 'Email',
+                label: 'email'.tr(),
                 value: auth.profile?.email ?? '—',
               ),
             ],
@@ -250,7 +260,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
               Text(
-                'Smart Hydration v1.0.0',
+                '${'app_title'.tr()} v1.0.0',
                 style: TextStyle(
                   fontSize: 11,
                   color: AppColors.textMutedOf(context)
@@ -295,8 +305,7 @@ class _NotificationInfoBanner extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'Notifications work when the bracelet is connected and AI Analysis is running. '
-              'Dehydration alerts will also trigger bracelet vibration.',
+              'notif_warning'.tr(),
               style: TextStyle(
                 fontSize: 11,
                 color: AppColors.textMutedOf(context),
@@ -443,9 +452,9 @@ class _SignOutButton extends StatelessWidget {
               size: 20,
             ),
             const SizedBox(width: 10),
-            const Text(
-              'Sign Out',
-              style: TextStyle(
+            Text(
+              'sign_out'.tr(),
+              style: const TextStyle(
                 color: AppColors.dehydrated,
                 fontSize: 15,
                 fontWeight: FontWeight.w600,
@@ -599,30 +608,100 @@ class _InfoRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding:
-          const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(
+          horizontal: 16, vertical: 12),
       child: Row(
         children: [
-          Icon(
-            icon,
+          Icon(icon,
             size: 18,
-            color: AppColors.primaryOf(context),
-          ),
+            color: AppColors.primaryOf(context)),
           const SizedBox(width: 12),
-          Text(
-            label,
+          Text(label,
             style: TextStyle(
               color: AppColors.textMutedOf(context),
               fontSize: 13,
             ),
           ),
           const Spacer(),
-          Text(
-            value,
+          Text(value,
             style: TextStyle(
               color: AppColors.textPrimaryOf(context),
               fontSize: 13,
               fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// LANGUAGE TILE
+// ═══════════════════════════════════════════════════════════════════════════
+
+class _LanguageTile extends StatelessWidget {
+  final String currentLang;
+  final ValueChanged<String?> onChanged;
+
+  const _LanguageTile({
+    required this.currentLang,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        children: [
+          Icon(Icons.language_rounded,
+              color: AppColors.primaryOf(context), size: 22),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('language'.tr(),
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimaryOf(context),
+                  ),
+                ),
+                Text('select_preferred_language'.tr(),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textMutedOf(context),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceOf(context),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.borderOf(context)),
+            ),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                value: currentLang,
+                isDense: true,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimaryOf(context),
+                ),
+                dropdownColor: AppColors.surfaceOf(context),
+                items: const [
+                  DropdownMenuItem(value: 'en', child: Text('English')),
+                  DropdownMenuItem(value: 'fr', child: Text('Français')),
+                  DropdownMenuItem(value: 'ar', child: Text('العربية')),
+                ],
+                onChanged: onChanged,
+              ),
             ),
           ),
         ],

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_theme.dart';
 import '../../core/providers/auth_provider.dart';
+import 'package:easy_localization/easy_localization.dart';
 import '../../widgets/custom_button.dart';
 
 class AuthScreen extends StatefulWidget {
@@ -46,10 +47,12 @@ class _AuthScreenState extends State<AuthScreen>
         ),
         child: SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+            padding: const EdgeInsets.symmetric(
+                horizontal: 28, vertical: 24),
             child: Column(
               children: [
-                const SizedBox(height: 24),
+                const _LanguageSelector(),
+                const SizedBox(height: 12),
 
                 // Logo
                 Container(
@@ -60,13 +63,17 @@ class _AuthScreenState extends State<AuthScreen>
                     color: isDark ? null : Colors.white,
                     gradient: isDark
                         ? const LinearGradient(
-                            colors: [AppColors.primary, AppColors.secondary],
+                            colors: [
+                              AppColors.primary,
+                              AppColors.secondary
+                            ],
                           )
                         : null,
                     border: isDark
                         ? null
                         : Border.all(
-                            color: AppColors.lightPrimary.withValues(alpha: 0.3),
+                            color: AppColors.lightPrimary
+                                .withValues(alpha: 0.3),
                             width: 2,
                           ),
                     boxShadow: [
@@ -85,7 +92,7 @@ class _AuthScreenState extends State<AuthScreen>
                 ),
                 const SizedBox(height: 20),
                 Text(
-                  'Smart Hydration',
+                  'app_title'.tr(),
                   style: TextStyle(
                     fontSize: 26,
                     fontWeight: FontWeight.bold,
@@ -94,7 +101,7 @@ class _AuthScreenState extends State<AuthScreen>
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Your AI-powered hydration companion',
+                  'app_subtitle'.tr(),
                   style: TextStyle(
                     fontSize: 13,
                     color: AppColors.textMutedOf(context),
@@ -107,7 +114,8 @@ class _AuthScreenState extends State<AuthScreen>
                   decoration: BoxDecoration(
                     color: AppColors.surfaceOf(context),
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: AppColors.borderOf(context)),
+                    border:
+                        Border.all(color: AppColors.borderOf(context)),
                   ),
                   child: TabBar(
                     controller: _tabCtrl,
@@ -118,11 +126,13 @@ class _AuthScreenState extends State<AuthScreen>
                     indicatorSize: TabBarIndicatorSize.tab,
                     dividerColor: Colors.transparent,
                     labelColor: Colors.white,
-                    unselectedLabelColor: AppColors.textMutedOf(context),
-                    labelStyle: const TextStyle(fontWeight: FontWeight.w600),
-                    tabs: const [
-                      Tab(text: 'Login'),
-                      Tab(text: 'Sign Up'),
+                    unselectedLabelColor:
+                        AppColors.textMutedOf(context),
+                    labelStyle: const TextStyle(
+                        fontWeight: FontWeight.w600),
+                    tabs: [
+                      Tab(text: 'login_tab'.tr()),
+                      Tab(text: 'signup_tab'.tr()),
                     ],
                   ),
                 ),
@@ -130,7 +140,7 @@ class _AuthScreenState extends State<AuthScreen>
                 const SizedBox(height: 28),
 
                 SizedBox(
-                  height: 560,
+                  height: 620, // ✅ زيادة للـ height field
                   child: TabBarView(
                     controller: _tabCtrl,
                     children: const [
@@ -175,13 +185,14 @@ class _LoginFormState extends State<_LoginForm> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     final auth = context.read<AuthProvider>();
-    final ok = await auth.login(_userCtrl.text.trim(), _passCtrl.text);
+    final ok =
+        await auth.login(_userCtrl.text.trim(), _passCtrl.text);
     if (!mounted) return;
     if (ok) {
       Navigator.pushReplacementNamed(context, '/home');
     } else {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(auth.error ?? 'Login failed'),
+        content: Text(auth.error ?? 'login_failed'.tr()),
         backgroundColor: AppColors.dehydrated,
       ));
     }
@@ -198,36 +209,45 @@ class _LoginFormState extends State<_LoginForm> {
         children: [
           TextFormField(
             controller: _userCtrl,
-            style: TextStyle(color: AppColors.textPrimaryOf(context)),
+            style:
+                TextStyle(color: AppColors.textPrimaryOf(context)),
             decoration: InputDecoration(
-              hintText: 'Username',
-              prefixIcon: Icon(Icons.person_outline_rounded, color: textMuted),
+              hintText: 'username'.tr(),
+              prefixIcon: Icon(Icons.person_outline_rounded,
+                  color: textMuted),
             ),
-            validator: (v) =>
-                v == null || v.isEmpty ? 'Enter your username' : null,
+            validator: (v) => v == null || v.isEmpty
+                ? 'username_error'.tr()
+                : null,
           ),
           const SizedBox(height: 16),
           TextFormField(
             controller: _passCtrl,
             obscureText: _obscure,
-            style: TextStyle(color: AppColors.textPrimaryOf(context)),
+            style:
+                TextStyle(color: AppColors.textPrimaryOf(context)),
             decoration: InputDecoration(
-              hintText: 'Password',
-              prefixIcon: Icon(Icons.lock_outline_rounded, color: textMuted),
+              hintText: 'password'.tr(),
+              prefixIcon:
+                  Icon(Icons.lock_outline_rounded, color: textMuted),
               suffixIcon: IconButton(
                 icon: Icon(
-                  _obscure ? Icons.visibility_off : Icons.visibility,
+                  _obscure
+                      ? Icons.visibility_off
+                      : Icons.visibility,
                   color: textMuted,
                 ),
-                onPressed: () => setState(() => _obscure = !_obscure),
+                onPressed: () =>
+                    setState(() => _obscure = !_obscure),
               ),
             ),
-            validator: (v) =>
-                v == null || v.isEmpty ? 'Enter your password' : null,
+            validator: (v) => v == null || v.isEmpty
+                ? 'password_error'.tr()
+                : null,
           ),
           const SizedBox(height: 32),
           AppButton(
-            label: 'Login',
+            label: 'btn_login'.tr(),
             icon: Icons.login_rounded,
             isLoading: auth.isLoading,
             onPressed: _submit,
@@ -239,7 +259,7 @@ class _LoginFormState extends State<_LoginForm> {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// REGISTER FORM - WITH STEPPER (Step 1: Account, Step 2: Personal Info)
+// REGISTER FORM
 // ═══════════════════════════════════════════════════════════════════════════
 
 class _RegisterForm extends StatefulWidget {
@@ -250,20 +270,21 @@ class _RegisterForm extends StatefulWidget {
 }
 
 class _RegisterFormState extends State<_RegisterForm> {
-  int _currentStep = 0; // 0 = Account, 1 = Personal Info
+  int _currentStep = 0;
 
-  // ── Step 1 controllers ──
+  // Step 1
   final _step1Key = GlobalKey<FormState>();
   final _userCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
   bool _obscure = true;
 
-  // ── Step 2 controllers ──
+  // Step 2
   final _step2Key = GlobalKey<FormState>();
   final _weightCtrl = TextEditingController();
+  final _heightCtrl = TextEditingController(); // ✅ جديد
   DateTime? _dateOfBirth;
-  String? _gender; // 'Male' or 'Female'
+  String? _gender;
 
   @override
   void dispose() {
@@ -271,6 +292,7 @@ class _RegisterFormState extends State<_RegisterForm> {
     _emailCtrl.dispose();
     _passCtrl.dispose();
     _weightCtrl.dispose();
+    _heightCtrl.dispose(); // ✅ جديد
     super.dispose();
   }
 
@@ -320,6 +342,7 @@ class _RegisterFormState extends State<_RegisterForm> {
       _passCtrl.text,
       dateOfBirth: _dateOfBirth!,
       weight: double.parse(_weightCtrl.text),
+      height: double.tryParse(_heightCtrl.text), // ✅ جديد
       gender: _gender!,
     );
     if (!mounted) return;
@@ -340,13 +363,13 @@ class _RegisterFormState extends State<_RegisterForm> {
         _StepIndicator(currentStep: _currentStep),
         const SizedBox(height: 20),
         Expanded(
-          child: _currentStep == 0 ? _buildStep1() : _buildStep2(),
+          child:
+              _currentStep == 0 ? _buildStep1() : _buildStep2(),
         ),
       ],
     );
   }
 
-  // ── STEP 1: Account Info ──
   Widget _buildStep1() {
     final textMuted = AppColors.textMutedOf(context);
 
@@ -357,48 +380,61 @@ class _RegisterFormState extends State<_RegisterForm> {
           children: [
             TextFormField(
               controller: _userCtrl,
-              style: TextStyle(color: AppColors.textPrimaryOf(context)),
+              style: TextStyle(
+                  color: AppColors.textPrimaryOf(context)),
               decoration: InputDecoration(
-                hintText: 'Username',
-                prefixIcon: Icon(Icons.person_outline_rounded, color: textMuted),
+                hintText: 'username'.tr(),
+                prefixIcon: Icon(Icons.person_outline_rounded,
+                    color: textMuted),
               ),
-              validator: (v) =>
-                  v == null || v.length < 3 ? 'At least 3 characters' : null,
+              validator: (v) => v == null || v.length < 3
+                  ? 'username_short'.tr()
+                  : null,
             ),
             const SizedBox(height: 14),
             TextFormField(
               controller: _emailCtrl,
               keyboardType: TextInputType.emailAddress,
-              style: TextStyle(color: AppColors.textPrimaryOf(context)),
+              style: TextStyle(
+                  color: AppColors.textPrimaryOf(context)),
               decoration: InputDecoration(
-                hintText: 'Email',
-                prefixIcon: Icon(Icons.email_outlined, color: textMuted),
+                hintText: 'email'.tr(),
+                prefixIcon:
+                    Icon(Icons.email_outlined, color: textMuted),
               ),
               validator: (v) =>
-                  v == null || !v.contains('@') ? 'Enter a valid email' : null,
+                  v == null || !v.contains('@')
+                      ? 'email_error'.tr()
+                      : null,
             ),
             const SizedBox(height: 14),
             TextFormField(
               controller: _passCtrl,
               obscureText: _obscure,
-              style: TextStyle(color: AppColors.textPrimaryOf(context)),
+              style: TextStyle(
+                  color: AppColors.textPrimaryOf(context)),
               decoration: InputDecoration(
-                hintText: 'Password (8+ chars)',
-                prefixIcon: Icon(Icons.lock_outline_rounded, color: textMuted),
+                hintText: 'password_hint'.tr(),
+                prefixIcon: Icon(Icons.lock_outline_rounded,
+                    color: textMuted),
                 suffixIcon: IconButton(
                   icon: Icon(
-                    _obscure ? Icons.visibility_off : Icons.visibility,
+                    _obscure
+                        ? Icons.visibility_off
+                        : Icons.visibility,
                     color: textMuted,
                   ),
-                  onPressed: () => setState(() => _obscure = !_obscure),
+                  onPressed: () =>
+                      setState(() => _obscure = !_obscure),
                 ),
               ),
-              validator: (v) =>
-                  v == null || v.length < 8 ? 'At least 8 characters' : null,
+              validator: (v) => v == null || v.length < 8
+                  ? 'password_short'.tr()
+                  : null,
             ),
             const SizedBox(height: 28),
             AppButton(
-              label: 'Next',
+              label: 'btn_next'.tr(),
               icon: Icons.arrow_forward_rounded,
               onPressed: _nextStep,
             ),
@@ -408,11 +444,9 @@ class _RegisterFormState extends State<_RegisterForm> {
     );
   }
 
-  // ── STEP 2: Personal Info ──
   Widget _buildStep2() {
     final auth = context.watch<AuthProvider>();
     final textMuted = AppColors.textMutedOf(context);
-    final primary = AppColors.primaryOf(context);
 
     return Form(
       key: _step2Key,
@@ -420,9 +454,9 @@ class _RegisterFormState extends State<_RegisterForm> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+
             // ── Date of Birth ──
-            Text(
-              'Date of Birth',
+            Text('date_of_birth'.tr(),
               style: TextStyle(
                 fontSize: 12,
                 color: textMuted,
@@ -439,7 +473,8 @@ class _RegisterFormState extends State<_RegisterForm> {
                 decoration: BoxDecoration(
                   color: AppColors.surfaceOf(context),
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.borderOf(context)),
+                  border: Border.all(
+                      color: AppColors.borderOf(context)),
                 ),
                 child: Row(
                   children: [
@@ -448,7 +483,7 @@ class _RegisterFormState extends State<_RegisterForm> {
                     const SizedBox(width: 12),
                     Text(
                       _dateOfBirth == null
-                          ? 'Select date'
+                          ? 'select_date'.tr()
                           : '${_dateOfBirth!.year}/${_dateOfBirth!.month.toString().padLeft(2, '0')}/${_dateOfBirth!.day.toString().padLeft(2, '0')}',
                       style: TextStyle(
                         fontSize: 15,
@@ -464,8 +499,7 @@ class _RegisterFormState extends State<_RegisterForm> {
             const SizedBox(height: 14),
 
             // ── Weight ──
-            Text(
-              'Weight (kg)',
+            Text('weight_kg'.tr(),
               style: TextStyle(
                 fontSize: 12,
                 color: textMuted,
@@ -476,25 +510,59 @@ class _RegisterFormState extends State<_RegisterForm> {
             TextFormField(
               controller: _weightCtrl,
               keyboardType: TextInputType.number,
-              style: TextStyle(color: AppColors.textPrimaryOf(context)),
+              style: TextStyle(
+                  color: AppColors.textPrimaryOf(context)),
               decoration: InputDecoration(
-                hintText: 'e.g. 65',
-                prefixIcon:
-                    Icon(Icons.monitor_weight_outlined, color: textMuted),
+                hintText: 'weight_hint'.tr(),
+                prefixIcon: Icon(
+                    Icons.monitor_weight_outlined,
+                    color: textMuted),
               ),
               validator: (v) {
-                if (v == null || v.isEmpty) return 'Enter your weight';
+                if (v == null || v.isEmpty)
+                  return 'weight_error'.tr();
                 final n = double.tryParse(v);
-                if (n == null) return 'Enter a valid number';
-                if (n < 20 || n > 300) return 'Weight must be 20-300 kg';
+                if (n == null) return 'weight_invalid'.tr();
+                if (n < 20 || n > 300)
+                  return 'weight_range'.tr();
                 return null;
               },
             ),
             const SizedBox(height: 14),
 
-            // ── Gender Dropdown ──
-            Text(
-              'Gender',
+            // ── Height ✅ جديد ──
+            Text('height_cm'.tr(),
+              style: TextStyle(
+                fontSize: 12,
+                color: textMuted,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 6),
+            TextFormField(
+              controller: _heightCtrl,
+              keyboardType: TextInputType.number,
+              style: TextStyle(
+                  color: AppColors.textPrimaryOf(context)),
+              decoration: InputDecoration(
+                hintText: 'height_hint'.tr(),
+                prefixIcon:
+                    Icon(Icons.height_rounded, color: textMuted),
+              ),
+              validator: (v) {
+                if (v == null || v.isEmpty)
+                  return 'height_error'.tr();
+                final n = double.tryParse(v);
+                if (n == null) return 'weight_invalid'.tr();
+                if (n < 50 || n > 250)
+                  return 'height_range'.tr();
+                return null;
+              },
+            ),
+            const SizedBox(height: 14),
+
+            // ── Gender ──
+            Text('gender'.tr(),
               style: TextStyle(
                 fontSize: 12,
                 color: textMuted,
@@ -504,40 +572,44 @@ class _RegisterFormState extends State<_RegisterForm> {
             const SizedBox(height: 6),
             DropdownButtonFormField<String>(
               value: _gender,
-              style: TextStyle(color: AppColors.textPrimaryOf(context)),
+              style: TextStyle(
+                  color: AppColors.textPrimaryOf(context)),
               dropdownColor: AppColors.surfaceOf(context),
               decoration: InputDecoration(
-                hintText: 'Select gender',
-                prefixIcon: Icon(Icons.wc_rounded, color: textMuted),
+                hintText: 'select_gender'.tr(),
+                prefixIcon:
+                    Icon(Icons.wc_rounded, color: textMuted),
               ),
-              items: const [
-                DropdownMenuItem(value: 'Male', child: Text('Male')),
-                DropdownMenuItem(value: 'Female', child: Text('Female')),
+              items: [
+                DropdownMenuItem(
+                    value: 'Male', child: Text('gender_male'.tr())),
+                DropdownMenuItem(
+                    value: 'Female', child: Text('gender_female'.tr())),
               ],
               onChanged: (v) => setState(() => _gender = v),
               validator: (v) =>
-                  v == null ? 'Please select your gender' : null,
+                  v == null ? 'gender_error'.tr() : null,
             ),
 
             const SizedBox(height: 28),
 
-            // ── Back + Create Account buttons ──
+            // ── Back + Create Account ──
             Row(
               children: [
-                  Expanded(
-                    flex: 1,
-                    child: AppButton(
-                      label: 'Back',
-                      icon: Icons.arrow_back_rounded,
-                      isOutlined: true, // ← هذا المفتاح!
-                      onPressed: _previousStep,
-                    ),
+                Expanded(
+                  flex: 1,
+                  child: AppButton(
+                    label: 'btn_back'.tr(),
+                    icon: Icons.arrow_back_rounded,
+                    isOutlined: true,
+                    onPressed: _previousStep,
                   ),
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   flex: 2,
                   child: AppButton(
-                    label: 'Create Account',
+                    label: 'btn_create_account'.tr(),
                     icon: Icons.check_rounded,
                     isLoading: auth.isLoading,
                     onPressed: _submit,
@@ -553,7 +625,7 @@ class _RegisterFormState extends State<_RegisterForm> {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// STEP INDICATOR WIDGET
+// STEP INDICATOR
 // ═══════════════════════════════════════════════════════════════════════════
 
 class _StepIndicator extends StatelessWidget {
@@ -571,7 +643,7 @@ class _StepIndicator extends StatelessWidget {
       children: [
         _buildStepCircle(
           stepNumber: 1,
-          label: 'Account',
+          label: 'step_account'.tr(),
           isActive: true,
           isCompleted: currentStep > 0,
           primary: primary,
@@ -588,7 +660,7 @@ class _StepIndicator extends StatelessWidget {
         ),
         _buildStepCircle(
           stepNumber: 2,
-          label: 'Personal',
+          label: 'step_personal'.tr(),
           isActive: currentStep >= 1,
           isCompleted: false,
           primary: primary,
@@ -630,7 +702,8 @@ class _StepIndicator extends StatelessWidget {
                 : Text(
                     '$stepNumber',
                     style: TextStyle(
-                      color: isActive ? Colors.white : textMuted,
+                      color:
+                          isActive ? Colors.white : textMuted,
                       fontWeight: FontWeight.w600,
                       fontSize: 14,
                     ),
@@ -642,11 +715,61 @@ class _StepIndicator extends StatelessWidget {
           label,
           style: TextStyle(
             fontSize: 11,
-            fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
+            fontWeight: isActive
+                ? FontWeight.w600
+                : FontWeight.normal,
             color: isActive ? textPrimary : textMuted,
           ),
         ),
       ],
+    );
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// LANGUAGE SELECTOR
+// ═══════════════════════════════════════════════════════════════════════════
+
+class _LanguageSelector extends StatelessWidget {
+  const _LanguageSelector();
+
+  @override
+  Widget build(BuildContext context) {
+    final currentLang = context.locale.languageCode;
+
+    return Align(
+      alignment: Alignment.topRight,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceOf(context),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.borderOf(context)),
+        ),
+        child: DropdownButtonHideUnderline(
+          child: DropdownButton<String>(
+            value: currentLang,
+            isDense: true,
+            icon: Icon(Icons.language_rounded, size: 18, color: AppColors.primaryOf(context)),
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textPrimaryOf(context),
+            ),
+            dropdownColor: AppColors.surfaceOf(context),
+            items: const [
+              DropdownMenuItem(value: 'en', child: Text('EN  ')),
+              DropdownMenuItem(value: 'fr', child: Text('FR  ')),
+              DropdownMenuItem(value: 'ar', child: Text('AR  ')),
+            ],
+            onChanged: (val) {
+              if (val != null) {
+                context.setLocale(Locale(val));
+              }
+            },
+          ),
+        ),
+      ),
     );
   }
 }

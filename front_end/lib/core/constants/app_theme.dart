@@ -244,18 +244,36 @@ ThemeData buildLightTheme() {
 // ── STATUS HELPERS ────────────────────────────────────────────────────────────
 Color statusColor(String? status) {
   switch (status) {
-    case 'Hydrated':   return AppColors.hydrated;
-    case 'Warning':    return AppColors.warning;
-    case 'Dehydrated': return AppColors.dehydrated;
-    default:           return const Color(0xFF8CA0B8);
+    // English
+    case 'Hydrated':      return AppColors.hydrated;
+    case 'Warning':       return AppColors.warning;
+    case 'Dehydrated':    return AppColors.dehydrated;
+    // French
+    case 'Hydrat\u00e9':  return AppColors.hydrated;
+    case 'Avertissement': return AppColors.warning;
+    case 'D\u00e9shydrat\u00e9': return AppColors.dehydrated;
+    // Arabic
+    case '\u0645\u0631\u0637\u0628':  return AppColors.hydrated;
+    case '\u062a\u062d\u0630\u064a\u0631': return AppColors.warning;
+    case '\u062c\u0627\u0641':         return AppColors.dehydrated;
+    default:              return const Color(0xFF8CA0B8);
   }
 }
 
 IconData statusIcon(String? status) {
   switch (status) {
-    case 'Hydrated':   return Icons.check_circle_rounded;
-    case 'Warning':    return Icons.warning_rounded;
-    case 'Dehydrated': return Icons.cancel_rounded;
-    default:           return Icons.help_outline_rounded;
+    // English
+    case 'Hydrated':      return Icons.check_circle_rounded;
+    case 'Warning':       return Icons.warning_rounded;
+    case 'Dehydrated':    return Icons.cancel_rounded;
+    // French
+    case 'Hydrat\u00e9':  return Icons.check_circle_rounded;
+    case 'Avertissement': return Icons.warning_rounded;
+    case 'D\u00e9shydrat\u00e9': return Icons.cancel_rounded;
+    // Arabic
+    case '\u0645\u0631\u0637\u0628':  return Icons.check_circle_rounded;
+    case '\u062a\u062d\u0630\u064a\u0631': return Icons.warning_rounded;
+    case '\u062c\u0627\u0641':         return Icons.cancel_rounded;
+    default:              return Icons.help_outline_rounded;
   }
 }

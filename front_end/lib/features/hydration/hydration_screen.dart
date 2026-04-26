@@ -6,14 +6,14 @@ import '../../core/providers/hydration_provider.dart';
 import '../../core/providers/ble_provider.dart';
 import '../../models/hydration_models.dart';
 import '../../widgets/custom_button.dart';
+import '../../core/utils/advice_translator.dart';
+import 'package:easy_localization/easy_localization.dart';
 
 class HydrationScreen extends StatefulWidget {
   final double pendingWaterMl;
-  final bool autoStart;
   const HydrationScreen({
     super.key,
     this.pendingWaterMl = 0,
-    this.autoStart = false,
   });
 
   @override
@@ -22,7 +22,6 @@ class HydrationScreen extends StatefulWidget {
 
 class _HydrationScreenState extends State<HydrationScreen>
     with SingleTickerProviderStateMixin {
-  bool _useManualSensors = true;
   final _capCtrl      = TextEditingController(text: '45.0');
   final _skinTempCtrl = TextEditingController(text: '32.5');
   final _condCtrl     = TextEditingController(text: '0.8');
@@ -33,6 +32,9 @@ class _HydrationScreenState extends State<HydrationScreen>
   late AnimationController _resultCtrl;
   late Animation<double> _resultAnim;
   final _scrollController = ScrollController();
+
+  // ✅ طريقة الإدخال المختارة
+  String _method = ''; // 'ble' | 'manual' | 'later'
 
   @override
   void initState() {
@@ -45,10 +47,8 @@ class _HydrationScreenState extends State<HydrationScreen>
       parent: _resultCtrl,
       curve: Curves.easeOutCubic,
     );
-    // Auto-show activity sheet when opened from home START button
-    if (widget.autoStart) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _analyze());
-    }
+    // ✅ عند فتح الشاشة — أظهر Method Sheet أولاً
+    WidgetsBinding.instance.addPostFrameCallback((_) => _startFlow());
   }
 
   @override
@@ -75,26 +75,69 @@ class _HydrationScreenState extends State<HydrationScreen>
     });
   }
 
-  Future<void> _analyze() async {
+  // ✅ الخطوة 1 — اختيار الطريقة
+ Future<void> _startFlow() async {
+  final ble = context.read<BleProvider>();
+
+  final method = await showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => _MethodSheet(bleConnected: ble.isConnected),
+  );
+
+  if (method == null || !mounted) return;
+  setState(() => _method = method);
+
+  // ✅ Do it Later → session بدون Activity Sheet
+  if (method == 'later') {
+    final hydration = context.read<HydrationProvider>();
+    if (hydration.currentSession == null) {
+      await hydration.startSession(
+        activityLevel: 'Low',
+        pendingWaterMl: widget.pendingWaterMl,
+      );
+    }
+    if (mounted) Navigator.pop(context);
+    return;
+  }
+
+  // ✅ BLE أو Manual → يظهر Activity Sheet ثم AI
+  await _showActivitySheet(runAI: true);
+}
+
+  // ✅ الخطوة 2 — Activity Sheet
+  Future<void> _showActivitySheet({required bool runAI}) async {
+  final started = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => _ActivityBottomSheet(
+      pendingWaterMl: widget.pendingWaterMl,
+    ),
+  );
+
+  if (started != true || !mounted) return;
+
+  if (!runAI) return;
+
+  // ✅ تشغيل AI تلقائياً بعد اختيار Activity
+  if (_method == 'ble') {
     final ble = context.read<BleProvider>();
-
-    // ✅ Always ask for physical activity level before running analysis
-    final started = await _showActivitySheet();
-    if (!started) return;
-
-    // ✅ If bracelet connected → use live sensor data automatically
     if (ble.isConnected && ble.latestData != null) {
       await _runAnalysisWithBLE(ble.latestData!);
     } else {
-      // ✅ No bracelet → show options (manual / connect / later)
-      await _showBleOptionsSheet();
+      setState(() => _method = 'manual');
+      await _runAnalysisManual(); // ✅ إذا السوار انقطع → manual تلقائي
     }
+  } else if (_method == 'manual') {
+    await _runAnalysisManual(); // ✅ manual تلقائي بالقيم الافتراضية
   }
+}
 
-  // ✅ تشغيل AI بقيم السوار تلقائياً
+  // ✅ تشغيل AI بقيم السوار
   Future<void> _runAnalysisWithBLE(dynamic bleData) async {
     final hydration = context.read<HydrationProvider>();
-
     final result = await hydration.analyzeFinal(
       electricalCapacitance: bleData.capacitance,
       skinTemperature:       bleData.skinTemp,
@@ -102,13 +145,11 @@ class _HydrationScreenState extends State<HydrationScreen>
       ambientHumidity:       bleData.humidity,
       ambientTemperature:    bleData.ambientTemp,
     );
-
     if (result != null && mounted) {
       setState(() => _result = result);
       _resultCtrl..reset()..forward();
       _scrollToResults();
     }
-
     final ble = context.read<BleProvider>();
     if (result?.vibrate == true && ble.isConnected) {
       await ble.sendVibrate();
@@ -118,64 +159,18 @@ class _HydrationScreenState extends State<HydrationScreen>
   // ✅ تشغيل AI بقيم يدوية
   Future<void> _runAnalysisManual() async {
     final hydration = context.read<HydrationProvider>();
-
-    final cap      = double.tryParse(_capCtrl.text)      ?? 45;
-    final skinTemp = double.tryParse(_skinTempCtrl.text) ?? 32.5;
-    final cond     = double.tryParse(_condCtrl.text)     ?? 0.8;
-    final hum      = double.tryParse(_humCtrl.text)      ?? 55;
-    final ambTemp  = double.tryParse(_ambTempCtrl.text)  ?? 25;
-
     final result = await hydration.analyzeFinal(
-      electricalCapacitance: cap,
-      skinTemperature:       skinTemp,
-      skinConductance:       cond,
-      ambientHumidity:       hum,
-      ambientTemperature:    ambTemp,
+      electricalCapacitance: double.tryParse(_capCtrl.text)      ?? 45,
+      skinTemperature:       double.tryParse(_skinTempCtrl.text) ?? 32.5,
+      skinConductance:       double.tryParse(_condCtrl.text)     ?? 0.8,
+      ambientHumidity:       double.tryParse(_humCtrl.text)      ?? 55,
+      ambientTemperature:    double.tryParse(_ambTempCtrl.text)  ?? 25,
     );
-
     if (result != null && mounted) {
       setState(() => _result = result);
       _resultCtrl..reset()..forward();
       _scrollToResults();
     }
-  }
-
-  // ✅ Activity Bottom Sheet
-  Future<bool> _showActivitySheet() async {
-    final result = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => _ActivityBottomSheet(
-        pendingWaterMl: widget.pendingWaterMl,
-      ),
-    );
-    return result == true;
-  }
-
-  // ✅ BLE Options Sheet — إذا السوار غير متصل
-  Future<void> _showBleOptionsSheet() async {
-    await showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (_) => _BleOptionsSheet(
-        onManual: () async {
-          Navigator.pop(context);
-          // أظهر حقول الإدخال اليدوي
-          setState(() => _useManualSensors = true);
-          await _runAnalysisManual();
-        },
-        onConnectBle: () {
-          Navigator.pop(context);
-          Navigator.pushNamed(context, '/bracelet');
-        },
-        onDoLater: () {
-          Navigator.pop(context);
-          // فقط أغلق الـ sheet — session تبقى
-        },
-      ),
-    );
   }
 
   @override
@@ -192,11 +187,8 @@ class _HydrationScreenState extends State<HydrationScreen>
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         leading: IconButton(
-          icon: Icon(
-            Icons.arrow_back_ios_rounded,
-            color: AppColors.textPrimaryOf(context),
-            size: 20,
-          ),
+          icon: Icon(Icons.arrow_back_ios_rounded,
+            color: AppColors.textPrimaryOf(context), size: 20),
           onPressed: () => Navigator.pop(context),
         ),
         title: const SizedBox.shrink(),
@@ -204,7 +196,8 @@ class _HydrationScreenState extends State<HydrationScreen>
       body: SafeArea(
         child: SingleChildScrollView(
           controller: _scrollController,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+          padding: const EdgeInsets.symmetric(
+              horizontal: 20, vertical: 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -213,7 +206,7 @@ class _HydrationScreenState extends State<HydrationScreen>
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('AI Analysis',
+                  Text('ai_analysis'.tr(),
                     style: TextStyle(
                       fontSize: 28,
                       fontWeight: FontWeight.w800,
@@ -221,7 +214,6 @@ class _HydrationScreenState extends State<HydrationScreen>
                       letterSpacing: -0.5,
                     ),
                   ),
-                  // ✅ BLE status badge بدل Active badge
                   Container(
                     padding: const EdgeInsets.symmetric(
                         horizontal: 12, vertical: 6),
@@ -250,7 +242,9 @@ class _HydrationScreenState extends State<HydrationScreen>
                         ),
                         const SizedBox(width: 5),
                         Text(
-                          ble.isConnected ? 'Bracelet On' : 'No Bracelet',
+                          ble.isConnected
+                              ? 'bracelet_on'.tr()
+                              : 'no_bracelet'.tr(),
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
@@ -267,37 +261,31 @@ class _HydrationScreenState extends State<HydrationScreen>
 
               const SizedBox(height: 20),
 
-              // ── YOUR INFO CARD ───────────────────────────────────────────
+              // ── YOUR INFO ────────────────────────────────────────────────
               _SectionCard(
-                title: 'Your Info',
+                title: 'your_info'.tr(),
                 icon: Icons.person_rounded,
                 child: profile == null
-                    ? const Center(
-                        child: Text('Loading profile...',
+                    ? Center(
+                        child: Text('loading_profile'.tr(),
                           style: TextStyle(color: Colors.grey)))
                     : Row(
                         children: [
-                          _InfoChip(
-                            icon: Icons.person_rounded,
-                            label: 'Gender',
-                            value: profile.gender ?? '—',
-                          ),
+                          _InfoChip(icon: Icons.person_rounded,
+                            label: 'gender'.tr(),
+                            value: profile.gender ?? '—'),
                           const SizedBox(width: 10),
-                          _InfoChip(
-                            icon: Icons.monitor_weight_rounded,
-                            label: 'Weight',
+                          _InfoChip(icon: Icons.monitor_weight_rounded,
+                            label: 'weight'.tr(),
                             value: profile.weight != null
                                 ? '${profile.weight!.toStringAsFixed(0)} kg'
-                                : '—',
-                          ),
+                                : '—'),
                           const SizedBox(width: 10),
-                          _InfoChip(
-                            icon: Icons.cake_rounded,
-                            label: 'Age',
+                          _InfoChip(icon: Icons.cake_rounded,
+                            label: 'age'.tr(),
                             value: profile.age != null
-                                ? '${profile.age} y'
-                                : '—',
-                          ),
+                                ? '${profile.age} ${'years_short'.tr()}'
+                                : '—'),
                         ],
                       ),
               ),
@@ -305,29 +293,25 @@ class _HydrationScreenState extends State<HydrationScreen>
               const SizedBox(height: 14),
 
               // ── SESSION INFO ─────────────────────────────────────────────
-              if (hydration.currentSession != null)
+              if (hydration.currentSession != null) ...[
                 _SectionCard(
-                  title: 'Session Info',
+                  title: 'session_info'.tr(),
                   icon: Icons.tune_rounded,
                   child: Column(
                     children: [
                       Row(
                         children: [
-                          Expanded(
-                            child: _SessionInfoTile(
-                              icon: Icons.directions_run_rounded,
-                              label: 'Activity',
-                              value: hydration.currentSession!.activityLevel,
-                            ),
-                          ),
+                          Expanded(child: _SessionInfoTile(
+                            icon: Icons.directions_run_rounded,
+                            label: 'activity'.tr(),
+                            value: hydration.currentSession!.activityLevel.tr(),
+                          )),
                           const SizedBox(width: 10),
-                          Expanded(
-                            child: _SessionInfoTile(
-                              icon: Icons.wb_sunny_rounded,
-                              label: 'Weather',
-                              value: hydration.currentSession!.weather,
-                            ),
-                          ),
+                          Expanded(child: _SessionInfoTile(
+                            icon: Icons.wb_sunny_rounded,
+                            label: 'weather'.tr(),
+                            value: hydration.currentSession!.weather.tr(),
+                          )),
                         ],
                       ),
                       const SizedBox(height: 14),
@@ -340,8 +324,7 @@ class _HydrationScreenState extends State<HydrationScreen>
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
                             color: AppColors.primaryOf(context)
-                                .withValues(alpha: 0.2),
-                          ),
+                                .withValues(alpha: 0.2)),
                         ),
                         child: Row(
                           children: [
@@ -350,27 +333,27 @@ class _HydrationScreenState extends State<HydrationScreen>
                               size: 20),
                             const SizedBox(width: 12),
                             Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                              crossAxisAlignment:
+                                  CrossAxisAlignment.start,
                               children: [
-                                Text('Water consumed today',
+                                Text('water_consumed_today'.tr(),
                                   style: TextStyle(
                                     fontSize: 11,
-                                    color: AppColors.textMutedOf(context),
-                                  ),
-                                ),
+                                    color: AppColors.textMutedOf(
+                                        context))),
                                 const SizedBox(height: 2),
                                 Text(
-                                  '${hydration.waterConsumedToday.toStringAsFixed(0)} ml',
+                                  '${hydration.waterConsumedToday.toStringAsFixed(0)} ${'ml'.tr()}',
                                   style: TextStyle(
                                     fontSize: 18,
                                     fontWeight: FontWeight.w700,
-                                    color: AppColors.primaryOf(context),
-                                  ),
-                                ),
+                                    color: AppColors.primaryOf(
+                                        context))),
                               ],
                             ),
                             const Spacer(),
-                            Icon(Icons.lock_rounded, size: 14,
+                            Icon(Icons.lock_rounded,
+                              size: 14,
                               color: AppColors.textMutedOf(context)),
                           ],
                         ),
@@ -378,100 +361,93 @@ class _HydrationScreenState extends State<HydrationScreen>
                     ],
                   ),
                 ),
-
-              if (hydration.currentSession != null)
                 const SizedBox(height: 14),
+              ],
 
               // ── SENSOR CARD ──────────────────────────────────────────────
               _SectionCard(
-                title: 'Sensor Data',
+                title: 'sensor_data'.tr(),
                 icon: Icons.sensors_rounded,
-                trailing: ble.isConnected
+                trailing: _method == 'ble' && ble.isConnected
                     ? Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
-                          color: AppColors.hydrated.withValues(alpha: 0.10),
+                          color: AppColors.hydrated
+                              .withValues(alpha: 0.10),
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(
-                            color: AppColors.hydrated.withValues(alpha: 0.4)),
+                            color: AppColors.hydrated
+                                .withValues(alpha: 0.4)),
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(Icons.bluetooth_connected_rounded,
                               size: 12, color: AppColors.hydrated),
                             SizedBox(width: 4),
-                            Text('Live BLE',
+                            Text('live_ble'.tr(),
                               style: TextStyle(
                                 fontSize: 11,
                                 color: AppColors.hydrated,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
+                                fontWeight: FontWeight.w600)),
                           ],
                         ),
                       )
-                    : GestureDetector(
-                        onTap: () => setState(
-                          () => _useManualSensors = !_useManualSensors),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: AppColors.warning.withValues(alpha: 0.10),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: AppColors.warning.withValues(alpha: 0.4)),
-                          ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.edit_rounded,
-                                size: 12, color: AppColors.warning),
-                              SizedBox(width: 4),
-                              Text('Manual',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: AppColors.warning,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
+                    : Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.warning
+                              .withValues(alpha: 0.10),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: AppColors.warning
+                                .withValues(alpha: 0.4)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.edit_rounded,
+                              size: 12, color: AppColors.warning),
+                            SizedBox(width: 4),
+                            Text('manual'.tr(),
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: AppColors.warning,
+                                fontWeight: FontWeight.w600)),
+                          ],
                         ),
                       ),
-                child: ble.isConnected && ble.latestData != null
+                child: _method == 'ble' &&
+                        ble.isConnected &&
+                        ble.latestData != null
                     ? _LiveSensorDisplay(data: ble.latestData!)
                     : Column(
                         children: [
-                          Row(
-                            children: [
-                              Expanded(child: _SensorField(
-                                ctrl: _capCtrl,
-                                label: 'Capacitance (pF)')),
-                              const SizedBox(width: 12),
-                              Expanded(child: _SensorField(
-                                ctrl: _skinTempCtrl,
-                                label: 'Skin Temp (°C)')),
-                            ],
-                          ),
+                          Row(children: [
+                            Expanded(child: _SensorField(
+                              ctrl: _capCtrl,
+                              label: 'cap'.tr())),
+                            const SizedBox(width: 12),
+                            Expanded(child: _SensorField(
+                              ctrl: _skinTempCtrl,
+                              label: 'skin_temp'.tr())),
+                          ]),
                           const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              Expanded(child: _SensorField(
-                                ctrl: _condCtrl,
-                                label: 'Conductance (µS)')),
-                              const SizedBox(width: 12),
-                              Expanded(child: _SensorField(
-                                ctrl: _humCtrl,
-                                label: 'Humidity (%)')),
-                            ],
-                          ),
+                          Row(children: [
+                            Expanded(child: _SensorField(
+                              ctrl: _condCtrl,
+                              label: 'cond'.tr())),
+                            const SizedBox(width: 12),
+                            Expanded(child: _SensorField(
+                              ctrl: _humCtrl,
+                              label: 'humidity'.tr())),
+                          ]),
                           const SizedBox(height: 12),
                           _SensorField(
                             ctrl: _ambTempCtrl,
-                            label: 'Ambient Temp (°C)'),
+                            label: 'amb_temp'.tr()),
                         ],
                       ),
               ),
@@ -479,16 +455,24 @@ class _HydrationScreenState extends State<HydrationScreen>
               const SizedBox(height: 20),
 
               // ── RUN BUTTON ───────────────────────────────────────────────
-              AppButton(
-                label: hydration.currentSession == null
-                    ? 'Start & Run AI Analysis'
-                    : ble.isConnected
-                        ? 'Run AI Analysis (Auto)'
-                        : 'Run AI Analysis',
-                icon: Icons.auto_awesome_rounded,
-                isLoading: hydration.isLoading,
-                onPressed: _analyze,
-              ),
+              if (hydration.currentSession != null)
+                AppButton(
+                  label: _method == 'ble'
+                      ? 'run_ai_auto'.tr()
+                      : 'run_ai_manual'.tr(),
+                  icon: Icons.auto_awesome_rounded,
+                  isLoading: hydration.isLoading,
+                  onPressed: () async {
+                    if (_method == 'ble') {
+                      final ble = context.read<BleProvider>();
+                      if (ble.isConnected && ble.latestData != null) {
+                        await _runAnalysisWithBLE(ble.latestData!);
+                      }
+                    } else {
+                      await _runAnalysisManual();
+                    }
+                  },
+                ),
 
               // ── RESULT ───────────────────────────────────────────────────
               if (_result != null) ...[
@@ -507,20 +491,22 @@ class _HydrationScreenState extends State<HydrationScreen>
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton.icon(
-                    onPressed: () => Navigator.pushNamedAndRemoveUntil(
+                    onPressed: () =>
+                        Navigator.pushNamedAndRemoveUntil(
                       context, '/home', (route) => false,
                     ),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primaryOf(context),
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      padding: const EdgeInsets.symmetric(
+                          vertical: 14),
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14)),
                       elevation: 0,
                     ),
                     icon: const Icon(Icons.home_rounded, size: 20),
-                    label: const Text('Save & Go Home',
-                      style: TextStyle(
+                    label: Text('save_and_go_home'.tr(),
+                      style: const TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
                       ),
@@ -539,38 +525,29 @@ class _HydrationScreenState extends State<HydrationScreen>
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// BLE OPTIONS SHEET ✅ جديد
+// METHOD SHEET ✅ جديد — الخطوة الأولى
 // ═══════════════════════════════════════════════════════════════════════════
 
-class _BleOptionsSheet extends StatelessWidget {
-  final VoidCallback onManual;
-  final VoidCallback onConnectBle;
-  final VoidCallback onDoLater;
-
-  const _BleOptionsSheet({
-    required this.onManual,
-    required this.onConnectBle,
-    required this.onDoLater,
-  });
+class _MethodSheet extends StatelessWidget {
+  final bool bleConnected;
+  const _MethodSheet({required this.bleConnected});
 
   @override
   Widget build(BuildContext context) {
-    final primary = AppColors.primaryOf(context);
-
     return Container(
       decoration: BoxDecoration(
         color: AppColors.backgroundOf(context),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius:
+            const BorderRadius.vertical(top: Radius.circular(28)),
       ),
       padding: EdgeInsets.fromLTRB(
         24, 16, 24,
-        MediaQuery.of(context).viewInsets.bottom.clamp(0.0, double.infinity) + 24,
+        (MediaQuery.of(context).viewInsets.bottom + 24).clamp(24.0, double.infinity),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Handle
           Center(
             child: Container(
               width: 40, height: 4,
@@ -581,18 +558,16 @@ class _BleOptionsSheet extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 20),
-
-          // Title
-          Text('Bracelet Not Connected',
+          Text('choose_method'.tr(),
             style: TextStyle(
-              fontSize: 20,
+              fontSize: 22,
               fontWeight: FontWeight.w800,
               color: AppColors.textPrimaryOf(context),
               letterSpacing: -0.3,
             ),
           ),
           const SizedBox(height: 6),
-          Text('How would you like to proceed?',
+          Text('choose_method_sub'.tr(),
             style: TextStyle(
               fontSize: 13,
               color: AppColors.textMutedOf(context),
@@ -600,13 +575,40 @@ class _BleOptionsSheet extends StatelessWidget {
           ),
           const SizedBox(height: 24),
 
-          // Connect BLE
+          // BLE
           _OptionTile(
             icon: Icons.bluetooth_rounded,
             iconColor: AppColors.hydrated,
-            title: 'Connect Bracelet',
-            subtitle: 'Connect your ESP32 bracelet for accurate readings',
-            onTap: onConnectBle,
+            title: 'with_bracelet'.tr(),
+            subtitle: bleConnected
+                ? 'bracelet_connected_sub'.tr()
+                : 'connect_bracelet_first'.tr(),
+            trailing: bleConnected
+                ? Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color:
+                          AppColors.hydrated.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text('ready'.tr(),
+                      style: const TextStyle(
+                        fontSize: 10,
+                        color: AppColors.hydrated,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  )
+                : null,
+            onTap: () {
+              if (bleConnected) {
+                Navigator.pop(context, 'ble');
+              } else {
+                Navigator.pop(context);
+                Navigator.pushNamed(context, '/bracelet');
+              }
+            },
           ),
           const SizedBox(height: 12),
 
@@ -614,9 +616,9 @@ class _BleOptionsSheet extends StatelessWidget {
           _OptionTile(
             icon: Icons.edit_rounded,
             iconColor: AppColors.primaryOf(context),
-            title: 'Enter Manually',
-            subtitle: 'Type sensor values manually',
-            onTap: onManual,
+            title: 'enter_manually'.tr(),
+            subtitle: 'type_sensor_values'.tr(),
+            onTap: () => Navigator.pop(context, 'manual'),
           ),
           const SizedBox(height: 12),
 
@@ -624,9 +626,9 @@ class _BleOptionsSheet extends StatelessWidget {
           _OptionTile(
             icon: Icons.access_time_rounded,
             iconColor: AppColors.textMutedOf(context),
-            title: 'Do it Later',
-            subtitle: 'Continue without skin analysis for now',
-            onTap: onDoLater,
+            title: 'do_it_later'.tr(),
+            subtitle: 'start_without_skin'.tr(),
+            onTap: () => Navigator.pop(context, 'later'),
           ),
 
           const SizedBox(height: 8),
@@ -636,12 +638,17 @@ class _BleOptionsSheet extends StatelessWidget {
   }
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// OPTION TILE
+// ═══════════════════════════════════════════════════════════════════════════
+
 class _OptionTile extends StatelessWidget {
   final IconData icon;
   final Color iconColor;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
+  final Widget? trailing;
 
   const _OptionTile({
     required this.icon,
@@ -649,6 +656,7 @@ class _OptionTile extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
+    this.trailing,
   });
 
   @override
@@ -656,11 +664,13 @@ class _OptionTile extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        padding: const EdgeInsets.symmetric(
+            horizontal: 16, vertical: 14),
         decoration: BoxDecoration(
           color: AppColors.surfaceOf(context),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.borderOf(context), width: 0.8),
+          border: Border.all(
+              color: AppColors.borderOf(context), width: 0.8),
         ),
         child: Row(
           children: [
@@ -694,9 +704,13 @@ class _OptionTile extends StatelessWidget {
                 ],
               ),
             ),
-            Icon(Icons.chevron_right_rounded,
-              size: 20,
-              color: AppColors.textMutedOf(context)),
+            if (trailing != null) ...[
+              const SizedBox(width: 8),
+              trailing!,
+            ] else
+              Icon(Icons.chevron_right_rounded,
+                size: 20,
+                color: AppColors.textMutedOf(context)),
           ],
         ),
       ),
@@ -713,7 +727,8 @@ class _ActivityBottomSheet extends StatefulWidget {
   const _ActivityBottomSheet({this.pendingWaterMl = 0});
 
   @override
-  State<_ActivityBottomSheet> createState() => _ActivityBottomSheetState();
+  State<_ActivityBottomSheet> createState() =>
+      _ActivityBottomSheetState();
 }
 
 class _ActivityBottomSheetState extends State<_ActivityBottomSheet> {
@@ -721,12 +736,21 @@ class _ActivityBottomSheetState extends State<_ActivityBottomSheet> {
   bool _loading = false;
 
   final _activities = [
-    {'label': 'Low',      'icon': Icons.self_improvement_rounded,
-     'desc': 'Desk work, rest'},
-    {'label': 'Moderate', 'icon': Icons.directions_walk_rounded,
-     'desc': 'Walking, light exercise'},
-    {'label': 'High',     'icon': Icons.fitness_center_rounded,
-     'desc': 'Running, intense workout'},
+    {
+      'label': 'ActivityLow',
+      'icon': Icons.self_improvement_rounded,
+      'desc': 'Desk work, rest'
+    },
+    {
+      'label': 'ActivityModerate',
+      'icon': Icons.directions_walk_rounded,
+      'desc': 'Walking, light exercise'
+    },
+    {
+      'label': 'ActivityHigh',
+      'icon': Icons.fitness_center_rounded,
+      'desc': 'Running, intense workout'
+    },
   ];
 
   Future<void> _start() async {
@@ -734,7 +758,7 @@ class _ActivityBottomSheetState extends State<_ActivityBottomSheet> {
     final hydration = context.read<HydrationProvider>();
     final ble = context.read<BleProvider>();
 
-    // ✅ If session already exists → skip startSession to preserve water log
+    // ✅ إذا session موجودة → لا تبدأ جديدة
     if (hydration.currentSession != null) {
       setState(() => _loading = false);
       if (mounted) Navigator.pop(context, true);
@@ -766,11 +790,12 @@ class _ActivityBottomSheetState extends State<_ActivityBottomSheet> {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.backgroundOf(context),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius:
+            const BorderRadius.vertical(top: Radius.circular(28)),
       ),
       padding: EdgeInsets.fromLTRB(
         24, 16, 24,
-        MediaQuery.of(context).viewInsets.bottom.clamp(0.0, double.infinity) + 24,
+        (MediaQuery.of(context).viewInsets.bottom + 24).clamp(24.0, double.infinity),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -786,8 +811,7 @@ class _ActivityBottomSheetState extends State<_ActivityBottomSheet> {
             ),
           ),
           const SizedBox(height: 20),
-
-          Text('Choose Activity Level',
+          Text('choose_activity'.tr(),
             style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w800,
@@ -796,7 +820,8 @@ class _ActivityBottomSheetState extends State<_ActivityBottomSheet> {
             ),
           ),
           const SizedBox(height: 6),
-          Text('This helps calculate your daily water goal accurately',
+          Text(
+            'choose_activity_sub'.tr(),
             style: TextStyle(
               fontSize: 13,
               color: AppColors.textMutedOf(context),
@@ -823,7 +848,9 @@ class _ActivityBottomSheetState extends State<_ActivityBottomSheet> {
                       : AppColors.surfaceOf(context),
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
-                    color: sel ? primary : AppColors.borderOf(context),
+                    color: sel
+                        ? primary
+                        : AppColors.borderOf(context),
                     width: sel ? 1.5 : 0.8,
                   ),
                 ),
@@ -848,20 +875,22 @@ class _ActivityBottomSheetState extends State<_ActivityBottomSheet> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(label,
+                          Text(label.tr(),
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
                               color: sel
                                   ? primary
-                                  : AppColors.textPrimaryOf(context),
+                                  : AppColors.textPrimaryOf(
+                                      context),
                             ),
                           ),
                           const SizedBox(height: 2),
-                          Text(desc,
+                          Text('${label}_desc'.tr(),
                             style: TextStyle(
                               fontSize: 12,
-                              color: AppColors.textMutedOf(context),
+                              color:
+                                  AppColors.textMutedOf(context),
                             ),
                           ),
                         ],
@@ -893,7 +922,7 @@ class _ActivityBottomSheetState extends State<_ActivityBottomSheet> {
                     size: 16, color: AppColors.hydrated),
                   const SizedBox(width: 8),
                   Text(
-                    '${widget.pendingWaterMl.toInt()} ml will be logged automatically',
+                    '${widget.pendingWaterMl.toInt()} ${'ml_logged_auto'.tr()}',
                     style: const TextStyle(
                       fontSize: 12,
                       color: AppColors.hydrated,
@@ -915,21 +944,27 @@ class _ActivityBottomSheetState extends State<_ActivityBottomSheet> {
               style: ElevatedButton.styleFrom(
                 backgroundColor: primary,
                 foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 16),
+                padding:
+                    const EdgeInsets.symmetric(vertical: 16),
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14)),
                 elevation: 0,
               ),
               icon: _loading
                   ? const SizedBox(
-                      width: 18, height: 18,
+                      width: 18,
+                      height: 18,
                       child: CircularProgressIndicator(
-                        strokeWidth: 2, color: Colors.white))
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ))
                   : const Icon(Icons.play_arrow_rounded, size: 22),
               label: Text(
-                _loading ? 'Starting...' : 'Start & Run Analysis',
+                _loading ? 'starting'.tr() : 'start_and_run'.tr(),
                 style: const TextStyle(
-                  fontSize: 15, fontWeight: FontWeight.w700),
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ),
@@ -957,12 +992,14 @@ class _SessionInfoTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.symmetric(
+          horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: AppColors.primaryOf(context).withValues(alpha: 0.07),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: AppColors.primaryOf(context).withValues(alpha: 0.2)),
+          color:
+              AppColors.primaryOf(context).withValues(alpha: 0.2)),
       ),
       child: Row(
         children: [
@@ -979,9 +1016,7 @@ class _SessionInfoTile extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimaryOf(context),
-                ),
-              ),
+                  color: AppColors.textPrimaryOf(context))),
             ],
           ),
         ],
@@ -1011,22 +1046,23 @@ class _InfoChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 12),
         decoration: BoxDecoration(
-          color: AppColors.primaryOf(context).withValues(alpha: 0.07),
+          color:
+              AppColors.primaryOf(context).withValues(alpha: 0.07),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: AppColors.primaryOf(context).withValues(alpha: 0.2)),
+            color: AppColors.primaryOf(context)
+                .withValues(alpha: 0.2)),
         ),
         child: Column(
           children: [
-            Icon(icon, size: 18, color: AppColors.primaryOf(context)),
+            Icon(icon,
+                size: 18, color: AppColors.primaryOf(context)),
             const SizedBox(height: 4),
             Text(value,
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
-                color: AppColors.textPrimaryOf(context),
-              ),
-            ),
+                color: AppColors.textPrimaryOf(context))),
             Text(label,
               style: TextStyle(
                 fontSize: 10,
@@ -1064,7 +1100,7 @@ class _SectionCard extends StatelessWidget {
         color: AppColors.cardOf(context),
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
-          color: AppColors.borderOf(context), width: 0.5),
+            color: AppColors.borderOf(context), width: 0.5),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.04),
@@ -1084,8 +1120,9 @@ class _SectionCard extends StatelessWidget {
                       .withValues(alpha: 0.10),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: Icon(icon, size: 16,
-                  color: AppColors.primaryOf(context)),
+                child: Icon(icon,
+                    size: 16,
+                    color: AppColors.primaryOf(context)),
               ),
               const SizedBox(width: 10),
               Text(title,
@@ -1096,7 +1133,10 @@ class _SectionCard extends StatelessWidget {
                   letterSpacing: -0.1,
                 ),
               ),
-              if (trailing != null) ...[const Spacer(), trailing!],
+              if (trailing != null) ...[
+                const Spacer(),
+                trailing!
+              ],
             ],
           ),
           const SizedBox(height: 16),
@@ -1121,27 +1161,30 @@ class _SensorField extends StatelessWidget {
   Widget build(BuildContext context) {
     return TextFormField(
       controller: ctrl,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      keyboardType:
+          const TextInputType.numberWithOptions(decimal: true),
       style: TextStyle(
-        color: AppColors.textPrimaryOf(context), fontSize: 14),
+          color: AppColors.textPrimaryOf(context), fontSize: 14),
       decoration: InputDecoration(
         labelText: label,
         labelStyle: TextStyle(
-          color: AppColors.textMutedOf(context), fontSize: 11),
+            color: AppColors.textMutedOf(context), fontSize: 11),
         contentPadding: const EdgeInsets.symmetric(
-          horizontal: 14, vertical: 14),
+            horizontal: 14, vertical: 14),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: AppColors.borderOf(context)),
+          borderSide:
+              BorderSide(color: AppColors.borderOf(context)),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: AppColors.borderOf(context)),
+          borderSide:
+              BorderSide(color: AppColors.borderOf(context)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(
-            color: AppColors.primaryOf(context), width: 1.5),
+              color: AppColors.primaryOf(context), width: 1.5),
         ),
       ),
     );
@@ -1159,16 +1202,17 @@ class _LiveSensorDisplay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Wrap(
-      spacing: 10, runSpacing: 10,
+      spacing: 10,
+      runSpacing: 10,
       children: [
         _SensorTile('Capacitance',
             '${data.capacitance.toStringAsFixed(1)} pF'),
-        _SensorTile('Skin Temp',
-            '${data.skinTemp.toStringAsFixed(1)} °C'),
+        _SensorTile(
+            'Skin Temp', '${data.skinTemp.toStringAsFixed(1)} °C'),
         _SensorTile('Conductance',
             '${data.conductance.toStringAsFixed(2)} µS'),
-        _SensorTile('Humidity',
-            '${data.humidity.toStringAsFixed(0)} %'),
+        _SensorTile(
+            'Humidity', '${data.humidity.toStringAsFixed(0)} %'),
         _SensorTile('Ambient',
             '${data.ambientTemp.toStringAsFixed(1)} °C'),
       ],
@@ -1184,12 +1228,15 @@ class _SensorTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.symmetric(
+          horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: AppColors.primaryOf(context).withValues(alpha: 0.07),
+        color:
+            AppColors.primaryOf(context).withValues(alpha: 0.07),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: AppColors.primaryOf(context).withValues(alpha: 0.2)),
+          color: AppColors.primaryOf(context)
+              .withValues(alpha: 0.2)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1203,9 +1250,7 @@ class _SensorTile extends StatelessWidget {
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w700,
-              color: AppColors.primaryOf(context),
-            ),
-          ),
+              color: AppColors.primaryOf(context))),
         ],
       ),
     );
@@ -1213,7 +1258,7 @@ class _SensorTile extends StatelessWidget {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// RESULT CARD + RINGS + CONFIDENCE — نفس الكود السابق
+// RESULT CARD
 // ═══════════════════════════════════════════════════════════════════════════
 
 class _ResultCard extends StatelessWidget {
@@ -1230,11 +1275,12 @@ class _ResultCard extends StatelessWidget {
         color: AppColors.cardOf(context),
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color: mainColor.withValues(alpha: 0.4), width: 1.5),
+            color: mainColor.withValues(alpha: 0.4), width: 1.5),
         boxShadow: [
           BoxShadow(
             color: mainColor.withValues(alpha: 0.12),
-            blurRadius: 20, offset: const Offset(0, 6)),
+            blurRadius: 20,
+            offset: const Offset(0, 6)),
         ],
       ),
       child: Column(
@@ -1244,7 +1290,7 @@ class _ResultCard extends StatelessWidget {
             decoration: BoxDecoration(
               color: mainColor.withValues(alpha: 0.10),
               borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(24)),
+                  top: Radius.circular(24)),
             ),
             child: Row(
               children: [
@@ -1262,13 +1308,13 @@ class _ResultCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Final Result',
+                      Text('final_result'.tr(),
                         style: TextStyle(
                           color: AppColors.textMutedOf(context),
                           fontSize: 11,
                           fontWeight: FontWeight.w500)),
                       const SizedBox(height: 2),
-                      Text(result.finalStatus,
+                      Text(result.finalStatus.tr(),
                         style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w800,
@@ -1280,22 +1326,23 @@ class _ResultCard extends StatelessWidget {
                 if (result.vibrate)
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10, vertical: 5),
+                        horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
-                      color: AppColors.dehydrated.withValues(alpha: 0.12),
+                      color: AppColors.dehydrated
+                          .withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(
                         color: AppColors.dehydrated
                             .withValues(alpha: 0.4)),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(Icons.vibration_rounded,
                           size: 13, color: AppColors.dehydrated),
                         SizedBox(width: 4),
-                        Text('Alert',
-                          style: TextStyle(
+                        Text('alert'.tr(),
+                          style: const TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
                             color: AppColors.dehydrated)),
@@ -1312,24 +1359,25 @@ class _ResultCard extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(child: _HydrationRing(
-                      label: 'Body',
-                      status: result.bodyStatus,
+                      label: 'body'.tr(),
+                      status: result.bodyStatus.tr(),
                       percentage: result.bodyPercentage,
                     )),
                     const SizedBox(width: 12),
                     Expanded(child: _HydrationRing(
-                      label: 'Skin',
-                      status: result.skinStatus,
+                      label: 'skin'.tr(),
+                      status: result.skinStatus.tr(),
                       percentage: result.skinPercentage,
                     )),
                   ],
                 ),
                 const SizedBox(height: 12),
                 _HydrationRing(
-                  label: 'Final Hydration',
-                  status: result.finalStatus,
+                  label: 'final_hydration'.tr(),
+                  status: result.finalStatus.tr(),
                   percentage: result.finalPercentage,
-                  size: 120, isLarge: true,
+                  size: 120,
+                  isLarge: true,
                 ),
                 const SizedBox(height: 16),
                 Container(
@@ -1360,12 +1408,12 @@ class _ResultCard extends StatelessWidget {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Water Still Needed',
+                          Text('water_still_needed'.tr(),
                             style: TextStyle(
                               color: AppColors.textMutedOf(context),
                               fontSize: 12)),
                           Text(
-                            '${result.remainingWaterMl.toStringAsFixed(0)} ml',
+                            '${result.remainingWaterMl.toStringAsFixed(0)} ${'ml'.tr()}',
                             style: TextStyle(
                               color: AppColors.primaryOf(context),
                               fontWeight: FontWeight.w800,
@@ -1377,14 +1425,16 @@ class _ResultCard extends StatelessWidget {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          Text('Goal',
+                          Text('goal'.tr(),
                             style: TextStyle(
-                              color: AppColors.textMutedOf(context),
+                              color:
+                                  AppColors.textMutedOf(context),
                               fontSize: 11)),
                           Text(
-                            '${result.recommendedGoalMl.toStringAsFixed(0)} ml',
+                            '${result.recommendedGoalMl.toStringAsFixed(0)} ${'ml'.tr()}',
                             style: TextStyle(
-                              color: AppColors.textPrimaryOf(context),
+                              color:
+                                  AppColors.textPrimaryOf(context),
                               fontWeight: FontWeight.w600,
                               fontSize: 14)),
                         ],
@@ -1400,7 +1450,8 @@ class _ResultCard extends StatelessWidget {
                     color: AppColors.surfaceOf(context),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: AppColors.borderOf(context), width: 0.5)),
+                      color: AppColors.borderOf(context),
+                      width: 0.5)),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1408,10 +1459,19 @@ class _ResultCard extends StatelessWidget {
                         size: 16, color: AppColors.warning),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: Text(result.advice,
+                        child: Text(
+                          getLocalizedAdvice(
+                            finalStatus: result.finalStatus,
+                            bodyStatus: result.bodyStatus,
+                            skinStatus: result.skinStatus,
+                            bodyPercentage: result.bodyPercentage,
+                            remainingWaterMl: result.remainingWaterMl,
+                          ),
                           style: TextStyle(
-                            color: AppColors.textPrimaryOf(context),
-                            fontSize: 13, height: 1.5)),
+                            color:
+                                AppColors.textPrimaryOf(context),
+                            fontSize: 13,
+                            height: 1.5)),
                       ),
                     ],
                   ),
@@ -1420,13 +1480,13 @@ class _ResultCard extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(child: _ConfidenceBar(
-                      label: 'Body AI',
+                      label: 'body_ai'.tr(),
                       confidence: result.bodyConfidence,
                       color: statusColor(result.bodyStatus),
                     )),
                     const SizedBox(width: 10),
                     Expanded(child: _ConfidenceBar(
-                      label: 'Skin AI',
+                      label: 'skin_ai'.tr(),
                       confidence: result.skinConfidence,
                       color: statusColor(result.skinStatus),
                     )),
@@ -1466,23 +1526,29 @@ class _HydrationRing extends StatelessWidget {
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.07),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withValues(alpha: 0.25)),
+        border:
+            Border.all(color: color.withValues(alpha: 0.25)),
       ),
       child: Column(
         children: [
           SizedBox(
-            width: size, height: size,
+            width: size,
+            height: size,
             child: Stack(
               alignment: Alignment.center,
               children: [
-                SizedBox(width: size, height: size,
+                SizedBox(
+                  width: size,
+                  height: size,
                   child: CircularProgressIndicator(
                     value: 1.0,
                     strokeWidth: isLarge ? 10 : 8,
                     color: color.withValues(alpha: 0.15),
                   ),
                 ),
-                SizedBox(width: size, height: size,
+                SizedBox(
+                  width: size,
+                  height: size,
                   child: CircularProgressIndicator(
                     value: value,
                     strokeWidth: isLarge ? 10 : 8,
@@ -1541,7 +1607,8 @@ class _ConfidenceBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.symmetric(
+          horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.07),
         borderRadius: BorderRadius.circular(12),

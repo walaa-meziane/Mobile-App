@@ -6,6 +6,7 @@ import 'core/providers/auth_provider.dart';
 import 'core/providers/hydration_provider.dart';
 import 'core/providers/ble_provider.dart';
 import 'core/providers/theme_provider.dart';
+import 'package:easy_localization/easy_localization.dart';
 
 import 'features/splash/splash_screen.dart';
 import 'features/auth/auth_screen.dart';
@@ -16,8 +17,20 @@ import 'features/bracelet/bracelet_screen.dart';
 import 'features/profile/profile_screen.dart';
 import 'features/settings/settings_screen.dart';
 
-void main() {
-  runApp(const SmartHydrationApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await EasyLocalization.ensureInitialized();
+
+  runApp(
+    EasyLocalization(
+      supportedLocales: const [Locale('en'), Locale('fr'), Locale('ar')],
+      path: 'assets/translations',
+      fallbackLocale: const Locale('en'),
+      startLocale: const Locale('en'),
+      useOnlyLangCode: true,
+      child: const SmartHydrationApp(),
+    ),
+  );
 }
 
 class SmartHydrationApp extends StatelessWidget {
@@ -37,6 +50,9 @@ class SmartHydrationApp extends StatelessWidget {
           return MaterialApp(
             debugShowCheckedModeBanner: false,
             title: 'Smart Hydration',
+            localizationsDelegates: context.localizationDelegates,
+            supportedLocales: context.supportedLocales,
+            locale: context.locale,
             theme: buildLightTheme(),
             darkTheme: buildDarkTheme(),
             themeMode: themeProvider.themeMode,
@@ -68,11 +84,11 @@ class _MainShellState extends State<MainShell> {
   int _currentIndex = 0;
   double _pendingWaterMl = 0; // ✅ ماء مؤقت
 
-  final List<_NavItem> _navItems = const [
-    _NavItem(icon: Icons.home_rounded,      label: 'Home'),
-    _NavItem(icon: Icons.bar_chart_rounded, label: 'History'),
-    _NavItem(icon: Icons.person_rounded,    label: 'Profile'),
-    _NavItem(icon: Icons.settings_rounded,  label: 'Settings'),
+  List<_NavItem> get _navItems => [
+    _NavItem(icon: Icons.home_rounded,      label: 'home'.tr()),
+    _NavItem(icon: Icons.bar_chart_rounded, label: 'history'.tr()),
+    _NavItem(icon: Icons.person_rounded,    label: 'profile'.tr()),
+    _NavItem(icon: Icons.settings_rounded,  label: 'settings'.tr()),
   ];
 
   @override
@@ -104,7 +120,6 @@ class _MainShellState extends State<MainShell> {
             MaterialPageRoute(
               builder: (_) => HydrationScreen(
                 pendingWaterMl: _pendingWaterMl,
-                autoStart: true,
               ),
             ),
           );

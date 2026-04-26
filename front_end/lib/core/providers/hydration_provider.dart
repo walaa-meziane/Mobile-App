@@ -35,6 +35,18 @@ class HydrationProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ✅ تصفير كل البيانات عند logout
+  void clearAll() {
+    _currentSession = null;
+    _lastResult = null;
+    _bodyHistory = [];
+    _skinHistory = [];
+    _finalHistory = [];
+    _recommendedGoal = 2000;
+    _error = null;
+    notifyListeners();
+  }
+
   // ── SESSION ───────────────────────────────────────────────────────────────
 
   Future<bool> startSession({
@@ -119,7 +131,6 @@ class HydrationProvider extends ChangeNotifier {
 
   // ── DASHBOARD ─────────────────────────────────────────────────────────────
 
-  // ✅ دالة واحدة فقط
   Future<void> loadDashboard({UserProfile? profile}) async {
     try {
       await refreshCurrentSession();
@@ -131,14 +142,12 @@ class HydrationProvider extends ChangeNotifier {
         _recommendedGoal = record.recommendedWaterGoalMl;
       }
 
-      // ✅ نجيب آخر نتيجة AI
       await _loadLastResult();
 
       notifyListeners();
     } catch (_) {}
   }
 
-  // ✅ تجيب آخر نتيجة AI من Backend
   Future<void> _loadLastResult() async {
     try {
       final history = await ApiService.getFinalHistory();
@@ -225,4 +234,4 @@ class HydrationProvider extends ChangeNotifier {
       notifyListeners();
     }
   }
-} 
+}

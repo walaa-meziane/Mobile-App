@@ -138,18 +138,17 @@ def log_water(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def get_current_session(request):
-    from django.utils import timezone
     today = timezone.now().date()
-
+    
     session = HydrationSession.objects.filter(
         user=request.user,
         is_active=True,
-        start_time__date=today
+        start_time__date=today  # ✅ اليوم فقط
     ).first()
-
+    
     if not session:
         return Response({"active_session": None}, status=200)
-
+    
     return Response({
         "active_session": HydrationSessionSerializer(session).data
     }, status=200)
@@ -442,5 +441,5 @@ def final_status(request):
 def final_history(request):
     records = FinalHydrationRecord.objects.filter(
         user=request.user
-    ).order_by('-created_at')[:30]  # ✅ الأحدث أولاً
+    ).order_by('-created_at')[:30] 
     return Response(FinalHydrationRecordSerializer(records, many=True).data)
