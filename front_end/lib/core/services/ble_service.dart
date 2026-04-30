@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
 class BracelatData {
@@ -39,7 +40,7 @@ class BleService {
   bool get isConnected => _device?.isConnected ?? false;
   String? get deviceName => _device?.platformName;
 
-  // ── SCAN ────────────────────────────────────────────────────────────────
+  // ── SCAN ──────────────────────────────────────────────────
 
   Stream<List<ScanResult>> scan() {
     FlutterBluePlus.startScan(timeout: const Duration(seconds: 5));
@@ -48,7 +49,7 @@ class BleService {
 
   Future<void> stopScan() => FlutterBluePlus.stopScan();
 
-  // ── CONNECT ──────────────────────────────────────────────────────────────
+  // ── CONNECT ───────────────────────────────────────────────
 
   Future<void> connect(BluetoothDevice device) async {
     _device = device;
@@ -76,7 +77,7 @@ class BleService {
     }
   }
 
-  // ── DISCONNECT ───────────────────────────────────────────────────────────
+  // ── DISCONNECT ────────────────────────────────────────────
 
   Future<void> disconnect() async {
     await _notifySub?.cancel();
@@ -87,22 +88,19 @@ class BleService {
     _device = null;
   }
 
-  // ── VIBRATE ──────────────────────────────────────────────────────────────
+  // ── LED ON ✅ ─────────────────────────────────────────────
 
-  Future<void> sendVibrate() async {
+  Future<void> sendLedOn() async {
     if (_vibrateChar == null) return;
-    await _vibrateChar!.write([0x01], withoutResponse: false);
+    final command = utf8.encode("LED_ON");
+    await _vibrateChar!.write(command, withoutResponse: false);
   }
 
-  // ── PARSE DATA ───────────────────────────────────────────────────────────
-  // ✅ ESP32 يرسل:
-  // "Body Temp :36.5,Air Temp :25.0,Air Humidity :55.0,skin conductance :0.80,Electrical Capacitance :45.00"
+  // ── PARSE DATA ────────────────────────────────────────────
 
   void _onRawData(List<int> raw) {
     try {
       final str = String.fromCharCodes(raw).trim();
-
-      // ✅ استخرج القيم بعد الـ ':'
       final parts = str.split(',');
       if (parts.length < 5) return;
 
@@ -112,32 +110,27 @@ class BleService {
         return double.tryParse(part.substring(colonIndex + 1).trim());
       }
 
-      final skinTemp    = parseValue(parts[0]); // Body Temp
-      final ambientTemp = parseValue(parts[1]); // Air Temp
-      final humidity    = parseValue(parts[2]); // Air Humidity
-      final conductance = parseValue(parts[3]); // Skin Conductance
-      final capacitance = parseValue(parts[4]); // Electrical Capacitance
+      final skinTemp    = parseValue(parts[0]);
+      final ambientTemp = parseValue(parts[1]);
+      final humidity    = parseValue(parts[2]);
+      final conductance = parseValue(parts[3]);
+      final capacitance = parseValue(parts[4]);
 
       if (skinTemp == null || ambientTemp == null ||
-          humidity == null || conductance == null || capacitance == null) {
-        return;
-      }
+          humidity == null || conductance == null ||
+          capacitance == null) return;
 
-      final data = BracelatData(
+      _dataController.add(BracelatData(
         capacitance:  capacitance,
         skinTemp:     skinTemp,
         conductance:  conductance,
         humidity:     humidity,
         ambientTemp:  ambientTemp,
-      );
-
-      _dataController.add(data);
-    } catch (_) {
-      // نتجاهل أي بيانات تالفة
-    }
+      ));
+    } catch (_) {}
   }
 
-  // ── DISPOSE ──────────────────────────────────────────────────────────────
+  // ── DISPOSE ───────────────────────────────────────────────
 
   void dispose() {
     _notifySub?.cancel();

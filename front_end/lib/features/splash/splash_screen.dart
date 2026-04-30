@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:easy_localization/easy_localization.dart';
 import '../../core/constants/app_theme.dart';
 import '../../core/providers/auth_provider.dart';
 
@@ -136,7 +137,7 @@ class _SplashScreenState extends State<SplashScreen>
                     ),
                     const SizedBox(height: 28),
                     Text(
-                      'Smart Hydration',
+                      'app_title'.tr(),
                       style: TextStyle(
                         fontSize: 30,
                         fontWeight: FontWeight.bold,

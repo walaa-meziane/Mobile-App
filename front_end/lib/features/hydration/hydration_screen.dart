@@ -48,7 +48,7 @@ class _HydrationScreenState extends State<HydrationScreen>
       curve: Curves.easeOutCubic,
     );
     // ✅ عند فتح الشاشة — أظهر Method Sheet أولاً
-    WidgetsBinding.instance.addPostFrameCallback((_) => _startFlow());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkWaterBeforeStart());
   }
 
   @override
@@ -73,6 +73,87 @@ class _HydrationScreenState extends State<HydrationScreen>
         );
       }
     });
+  }
+
+
+  // ── Water Warning Dialog ────────────────────────────────────────────────
+  Future<void> _checkWaterBeforeStart() async {
+    final hydration = context.read<HydrationProvider>();
+    final hasNoWater = hydration.waterConsumedToday == 0 &&
+        widget.pendingWaterMl == 0;
+
+    if (!hasNoWater) {
+      _startFlow();
+      return;
+    }
+
+    final lang = Localizations.localeOf(context).languageCode;
+
+    final String title;
+    final String message;
+    final String btnLog;
+    final String btnContinue;
+
+    if (lang == 'ar') {
+      title      = 'لم تسجّل ماء';
+      message    = 'لم تسجّل أي ماء اليوم. هل تريد المتابعة على أي حال؟';
+      btnLog     = 'سجّل الماء';
+      btnContinue = 'متابعة';
+    } else if (lang == 'fr') {
+      title      = 'Aucune eau enregistrée';
+      message    = "Vous n'avez pas enregistré d'eau aujourd'hui. Continuer quand même ?";
+      btnLog     = 'Enregistrer';
+      btnContinue = 'Continuer';
+    } else {
+      title      = 'No Water Logged';
+      message    = "You haven't logged any water today. Continue anyway?";
+      btnLog     = 'Log Water';
+      btnContinue = 'Continue';
+    }
+
+    if (!mounted) return;
+
+    final result = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            const Icon(Icons.water_drop_outlined, color: AppColors.warning),
+            const SizedBox(width: 10),
+            Flexible(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w700))),
+          ],
+        ),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'log'),
+            child: Text(btnLog,
+              style: const TextStyle(color: AppColors.warning, fontWeight: FontWeight.w600)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.hydrated,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            onPressed: () => Navigator.pop(ctx, 'continue'),
+            child: Text(btnContinue),
+          ),
+        ],
+      ),
+    );
+
+    if (!mounted) return;
+
+    if (result == 'log') {
+      // Go back to home so user can log water
+      Navigator.pop(context);
+    } else {
+      // Proceed with the normal flow
+      _startFlow();
+    }
   }
 
   // ✅ الخطوة 1 — اختيار الطريقة
@@ -152,7 +233,7 @@ class _HydrationScreenState extends State<HydrationScreen>
     }
     final ble = context.read<BleProvider>();
     if (result?.vibrate == true && ble.isConnected) {
-      await ble.sendVibrate();
+      await ble.sendLedOn();
     }
   }
 
@@ -472,6 +553,59 @@ class _HydrationScreenState extends State<HydrationScreen>
                       await _runAnalysisManual();
                     }
                   },
+                )
+              else if (_result == null)
+                // ── No session yet — show Start button ───────────────────
+                Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 40),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(24),
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryOf(context)
+                                .withValues(alpha: 0.08),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.auto_awesome_rounded,
+                            size: 48,
+                            color: AppColors.primaryOf(context),
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        Text(
+                          'no_analysis_yet'.tr(),
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimaryOf(context),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'run_ai_to_see'.tr(),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: AppColors.textMutedOf(context),
+                          ),
+                        ),
+                        const SizedBox(height: 24),
+                        SizedBox(
+                          width: double.infinity,
+                          child: AppButton(
+                            label: 'start_run_analysis'.tr(),
+                            icon: Icons.play_arrow_rounded,
+                            isLoading: false,
+                            onPressed: _checkWaterBeforeStart,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
 
               // ── RESULT ───────────────────────────────────────────────────

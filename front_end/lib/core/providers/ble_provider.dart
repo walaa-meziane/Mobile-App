@@ -22,7 +22,7 @@ class BleProvider extends ChangeNotifier {
   bool get isConnected => _ble.isConnected;
   String? get deviceName => _ble.deviceName;
 
-  // ── SCAN ───────────────────────────────────────────────────────────────────
+  // ── SCAN ──────────────────────────────────────────────────
 
   void startScan() {
     _status = BleStatus.scanning;
@@ -59,7 +59,7 @@ class BleProvider extends ChangeNotifier {
     }
   }
 
-  // ── CONNECT ────────────────────────────────────────────────────────────────
+  // ── CONNECT ───────────────────────────────────────────────
 
   Future<void> connect(BluetoothDevice device) async {
     await stopScan();
@@ -90,7 +90,9 @@ class BleProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> sendVibrate() => _ble.sendVibrate();
+  // ── LED ON ✅ ─────────────────────────────────────────────
+
+  Future<void> sendLedOn() => _ble.sendLedOn();
 
   @override
   void dispose() {

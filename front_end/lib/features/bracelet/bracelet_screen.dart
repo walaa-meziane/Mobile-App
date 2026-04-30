@@ -63,7 +63,7 @@ class _BraceletScreenState extends State<BraceletScreen> {
                 label: 'test_vibration'.tr(),
                 icon: Icons.vibration_rounded,
                 color: AppColors.warning,
-                onPressed: () => ble.sendVibrate(),
+                onPressed: () => ble.sendLedOn(),
               ),
             ],
             if (!ble.isConnected) ...[
@@ -97,7 +97,7 @@ class _BraceletScreenState extends State<BraceletScreen> {
       ambientTemperature: d.ambientTemp,
     );
     if (result != null && result.vibrate && ble.isConnected) {
-      await ble.sendVibrate();
+      await ble.sendLedOn();
     }
     if (context.mounted) {
       final surfaceColor = AppColors.surfaceOf(context);

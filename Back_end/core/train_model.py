@@ -47,7 +47,8 @@ def train_body_hydration_model():
         ("preprocessor", preprocessor),
         ("classifier", RandomForestClassifier(
             n_estimators=100,
-            random_state=42
+            random_state=42,
+            class_weight='balanced'
         ))
     ])
 
