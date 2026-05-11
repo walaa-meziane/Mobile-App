@@ -4,8 +4,10 @@ import '../../core/constants/app_theme.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/providers/hydration_provider.dart';
 import '../../core/providers/ble_provider.dart';
+import '../../core/providers/theme_provider.dart';
 import '../../core/utils/advice_translator.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:intl/intl.dart';
 
 class HomeScreen extends StatefulWidget {
   final double pendingWaterMl;
@@ -75,10 +77,12 @@ class _HomeScreenState extends State<HomeScreen>
     if (hydration.currentSession != null) {
       final ok = await hydration.logWater(ml);
       if (ok && mounted) {
+        messenger.clearSnackBars();
         messenger.showSnackBar(SnackBar(
           content: Text('✅ ${ml.toInt()} ${'water_logged'.tr()}'),
           backgroundColor: AppColors.hydrated,
           behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 3),
           shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12)),
         ));
@@ -86,12 +90,14 @@ class _HomeScreenState extends State<HomeScreen>
     } else {
       final newTotal = widget.pendingWaterMl + ml;
       widget.onPendingWaterChanged?.call(newTotal);
+      messenger.clearSnackBars();
       messenger.showSnackBar(SnackBar(
         content: Text(
           '💧 ${ml.toInt()} ${'water_added'.tr()} (${newTotal.toInt()} ${'water_total'.tr()}) — ${'water_pending_msg'.tr()}',
         ),
         backgroundColor: AppColors.primaryOf(context),
         behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 3),
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12)),
       ));
@@ -182,6 +188,28 @@ class _HomeScreenState extends State<HomeScreen>
                         ],
                       ),
                     ),
+                    GestureDetector(
+                      onTap: () {
+                        context.read<ThemeProvider>().toggle();
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: AppColors.surfaceOf(context),
+                          border: Border.all(
+                            color: AppColors.borderOf(context),
+                            width: 1.2,
+                          ),
+                        ),
+                        child: Icon(
+                          isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+                          size: 18,
+                          color: AppColors.textPrimaryOf(context),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
                     GestureDetector(
                       onTap: () => Navigator.pushNamed(context, '/bracelet'),
                       child: AnimatedContainer(
@@ -410,13 +438,46 @@ class _HomeScreenState extends State<HomeScreen>
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('quick_log'.tr(),
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 17,
-                        color: AppColors.textPrimaryOf(context),
-                        letterSpacing: -0.2,
-                      ),
+                    Row(
+                      children: [
+                        Text('quick_log'.tr(),
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 17,
+                            color: AppColors.textPrimaryOf(context),
+                            letterSpacing: -0.2,
+                          ),
+                        ),
+                        if (hydration.currentSession != null) ...[
+                          const SizedBox(width: 8),
+                          InkWell(
+                            onTap: () {
+                              showModalBottomSheet(
+                                context: context,
+                                isScrollControlled: true,
+                                backgroundColor: Colors.transparent,
+                                builder: (_) => const _WaterLogsSheet(),
+                              );
+                            },
+                            borderRadius: BorderRadius.circular(12),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: primary.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                'edit'.tr(),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: primary,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                     Text(
                       hydration.currentSession != null
@@ -503,20 +564,12 @@ class _HomeScreenState extends State<HomeScreen>
                         percentage: hydration.lastResult!.bodyPercentage,
                         icon: Icons.accessibility_new_rounded,
                       )),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 12),
                       Expanded(child: _ResultSquare(
                         label: 'skin'.tr(),
                         status: hydration.lastResult!.skinStatus.tr(),
                         percentage: hydration.lastResult!.skinPercentage,
                         icon: Icons.fingerprint_rounded,
-                      )),
-                      const SizedBox(width: 10),
-                      Expanded(child: _ResultSquare(
-                        label: 'global'.tr(),
-                        status: hydration.lastResult!.finalStatus.tr(),
-                        percentage: hydration.lastResult!.finalPercentage,
-                        icon: Icons.insights_rounded,
-                        isMain: true,
                       )),
                     ],
                   ),
@@ -678,42 +731,59 @@ class _ResultSquare extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = statusColor(status);
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 10),
+      padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 12),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(18),
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color: color.withValues(alpha: isMain ? 0.5 : 0.25),
-          width: isMain ? 1.5 : 0.8,
+          color: color.withValues(alpha: 0.3),
+          width: 1.5,
         ),
+        boxShadow: [
+          BoxShadow(
+            color: color.withValues(alpha: 0.1),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(
         children: [
-          Icon(icon, size: 22, color: color),
-          const SizedBox(height: 6),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.15),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 28, color: color),
+          ),
+          const SizedBox(height: 12),
           Text('${percentage.toStringAsFixed(0)}%',
             style: TextStyle(
-              fontSize: isMain ? 20 : 17,
-              fontWeight: FontWeight.w800,
+              fontSize: 24,
+              fontWeight: FontWeight.w900,
               color: color,
+              letterSpacing: -0.5,
             ),
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 4),
           Text(status,
             style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
               color: color,
             ),
             textAlign: TextAlign.center,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          const SizedBox(height: 2),
-          Text(label,
+          const SizedBox(height: 6),
+          Text(label.toUpperCase(),
             style: TextStyle(
-              fontSize: 10,
-              color: AppColors.textMutedOf(context),
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimaryOf(context),
+              letterSpacing: 0.5,
             ),
           ),
         ],
@@ -902,6 +972,111 @@ class _FeatureCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _WaterLogsSheet extends StatelessWidget {
+  const _WaterLogsSheet();
+
+  @override
+  Widget build(BuildContext context) {
+    final hydration = context.watch<HydrationProvider>();
+    final session = hydration.currentSession;
+
+    return Container(
+      height: MediaQuery.of(context).size.height * 0.6,
+      decoration: BoxDecoration(
+        color: AppColors.backgroundOf(context),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Center(
+            child: Container(
+              width: 40, height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.borderOf(context),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Text(
+            'water_logs'.tr(),
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              color: AppColors.textPrimaryOf(context),
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (session == null || session.logs.isEmpty)
+            Expanded(
+              child: Center(
+                child: Text(
+                  'no_water_logs_yet'.tr(),
+                  style: TextStyle(color: AppColors.textMutedOf(context)),
+                ),
+              ),
+            )
+          else
+            Expanded(
+              child: ListView.builder(
+                itemCount: session.logs.length,
+                itemBuilder: (context, index) {
+                  // Show newest first
+                  final log = session.logs[session.logs.length - 1 - index];
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceOf(context),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: AppColors.borderOf(context), width: 0.5),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.water_drop_rounded, color: AppColors.hydrated, size: 24),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${log.amount.toInt()} ml',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.textPrimaryOf(context),
+                                  fontSize: 16,
+                                ),
+                              ),
+                              Text(
+                                DateFormat('HH:mm').format(log.time.toLocal()),
+                                style: TextStyle(
+                                  color: AppColors.textMutedOf(context),
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline_rounded, color: AppColors.dehydrated),
+                          onPressed: () async {
+                            await hydration.undoWater(logId: log.id);
+                          },
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+        ],
       ),
     );
   }

@@ -135,6 +135,33 @@ def log_water(request):
         }, status=201)
     return Response(serializer.errors, status=400)
 
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def undo_water(request):
+    session = HydrationSession.objects.filter(user=request.user, is_active=True).first()
+    if not session:
+        return Response({"error": "No active session found"}, status=400)
+
+    log_id = request.query_params.get('log_id')
+    if log_id:
+        log = session.logs.filter(id=log_id).first()
+        if log:
+            log.delete()
+            total = sum(l.amount for l in session.logs.all())
+            return Response({"message": "Water log deleted", "total_consumed_ml": total}, status=200)
+        return Response({"error": "Log not found"}, status=404)
+
+    last_log = session.logs.order_by('-time').first()
+    if last_log:
+        last_log.delete()
+        total = sum(l.amount for l in session.logs.all())
+        return Response({
+            "message": "Last water log deleted",
+            "total_consumed_ml": total
+        }, status=200)
+    
+    return Response({"error": "No water logs to delete"}, status=400)
+
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def get_current_session(request):
@@ -253,7 +280,7 @@ def body_dashboard(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def body_history(request):
-    records = BodyHydrationRecord.objects.filter(user=request.user)[:30]
+    records = BodyHydrationRecord.objects.filter(user=request.user).order_by('-created_at')[:30]
     return Response(BodyHydrationRecordSerializer(records, many=True).data)
 
 
@@ -310,7 +337,7 @@ def analyze_skin(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def skin_history(request):
-    records = SkinHydrationRecord.objects.filter(user=request.user)[:30]
+    records = SkinHydrationRecord.objects.filter(user=request.user).order_by('-created_at')[:30]
     return Response(SkinHydrationRecordSerializer(records, many=True).data)
 
 

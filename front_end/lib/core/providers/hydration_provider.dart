@@ -128,6 +128,17 @@ class HydrationProvider extends ChangeNotifier {
       return false;
     }
   }
+  Future<bool> undoWater({int? logId}) async {
+    try {
+      await ApiService.undoWater(logId: logId);
+      await refreshCurrentSession();
+      return true;
+    } on ApiException catch (e) {
+      _error = e.message;
+      notifyListeners();
+      return false;
+    }
+  }
 
   // ── DASHBOARD ─────────────────────────────────────────────────────────────
 

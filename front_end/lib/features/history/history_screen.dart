@@ -9,7 +9,8 @@ import '../../models/hydration_models.dart';
 import 'package:easy_localization/easy_localization.dart';
 
 class HistoryScreen extends StatefulWidget {
-  const HistoryScreen({super.key});
+  final bool isMain;
+  const HistoryScreen({super.key, this.isMain = false});
 
   @override
   State<HistoryScreen> createState() => _HistoryScreenState();
@@ -22,7 +23,7 @@ class _HistoryScreenState extends State<HistoryScreen>
   @override
   void initState() {
     super.initState();
-    _tab = TabController(length: 3, vsync: this);
+    _tab = TabController(length: 2, vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<HydrationProvider>().loadAllHistory();
     });
@@ -45,7 +46,7 @@ class _HistoryScreenState extends State<HistoryScreen>
         backgroundColor: AppColors.backgroundOf(context),
         elevation: 0,
         surfaceTintColor: Colors.transparent,
-        leading: Navigator.canPop(context)
+        leading: (!widget.isMain && Navigator.canPop(context))
             ? IconButton(
                 icon: Icon(
                   Icons.arrow_back_ios_rounded,
@@ -63,7 +64,6 @@ class _HistoryScreenState extends State<HistoryScreen>
           labelColor: primary,
           unselectedLabelColor: AppColors.textMutedOf(context),
           tabs: [
-            Tab(text: 'global'.tr()),
             Tab(text: 'body'.tr()),
             Tab(text: 'skin'.tr()),
           ],
@@ -78,7 +78,6 @@ class _HistoryScreenState extends State<HistoryScreen>
           : TabBarView(
               controller: _tab,
               children: [
-                _FinalHistoryTab(records: hydration.finalHistory),
                 _BodyHistoryTab(records: hydration.bodyHistory),
                 _SkinHistoryTab(records: hydration.skinHistory),
               ],
@@ -87,138 +86,7 @@ class _HistoryScreenState extends State<HistoryScreen>
   }
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// FINAL HISTORY TAB
-// ═══════════════════════════════════════════════════════════════════════════
 
-class _FinalHistoryTab extends StatelessWidget {
-  final List<FinalHydrationRecord> records;
-  const _FinalHistoryTab({required this.records});
-
-  @override
-  Widget build(BuildContext context) {
-    if (records.isEmpty) {
-      return _EmptyState(label: 'no_records'.tr());
-    }
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        _StatusChart(
-          data: records.map((r) => r.finalStatus).toList(),
-          dates: records.map((r) => r.createdAt).toList(),
-          title: 'global_results_over_time'.tr(),
-        ),
-        const SizedBox(height: 20),
-        ...records.map((r) => _FinalRecordCard(record: r)),
-      ],
-    );
-  }
-}
-
-class _FinalRecordCard extends StatelessWidget {
-  final FinalHydrationRecord record;
-  const _FinalRecordCard({required this.record});
-
-  @override
-  Widget build(BuildContext context) {
-    final color = statusColor(record.finalStatus);
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.cardOf(context),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: color.withValues(alpha: 0.25),
-          width: 0.8,
-        ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.15),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              statusIcon(record.finalStatus),
-              size: 22,
-              color: color,
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  record.finalStatus.tr(),
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                    color: color,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  getLocalizedAdvice(
-                    finalStatus: record.finalStatus,
-                    bodyStatus: record.bodyRecord?.predictedHydrationLevel ?? 'Hydrated',
-                    skinStatus: record.skinRecord?.predictedHydrationLevel ?? 'Hydrated',
-                    bodyPercentage: record.bodyRecord?.hydrationPercentage ?? 100.0,
-                    remainingWaterMl: record.bodyRecord?.remainingWaterMl ?? 0.0,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: AppColors.textMutedOf(context),
-                    fontSize: 12,
-                  ),
-                ),
-                // Final percentage badge
-                if (record.finalPercentage > 0) ...[
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: color.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          '${record.finalPercentage.toStringAsFixed(0)}%',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: color,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            DateFormat('MMM d\nHH:mm').format(record.createdAt.toLocal()),
-            textAlign: TextAlign.right,
-            style: TextStyle(
-              color: AppColors.textMutedOf(context),
-              fontSize: 11,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 // ═══════════════════════════════════════════════════════════════════════════
 // BODY HISTORY TAB
@@ -257,60 +125,67 @@ class _BodyRecordCard extends StatelessWidget {
         : 0.0;
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: AppColors.cardOf(context),
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color: AppColors.borderOf(context),
-          width: 0.5,
+          color: color.withValues(alpha: 0.2),
+          width: 1.2,
         ),
+        boxShadow: [
+          BoxShadow(
+            color: color.withValues(alpha: 0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               Container(
                 padding: const EdgeInsets.symmetric(
-                    horizontal: 10, vertical: 4),
+                    horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(20),
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
                   record.predictedHydrationLevel.tr(),
                   style: TextStyle(
                     color: color,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14,
                   ),
                 ),
               ),
-              // Hydration percentage
-              if (record.hydrationPercentage > 0) ...[
-                const SizedBox(width: 8),
+              const SizedBox(width: 12),
+              if (record.hydrationPercentage > 0)
                 Text(
                   '${record.hydrationPercentage.toStringAsFixed(0)}%',
                   style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w900,
                     color: color,
                   ),
                 ),
-              ],
               const Spacer(),
               Text(
                 DateFormat('MMM d, HH:mm')
                     .format(record.createdAt.toLocal()),
                 style: TextStyle(
                   color: AppColors.textMutedOf(context),
-                  fontSize: 11,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 20),
           Row(
             children: [
               Expanded(
@@ -318,70 +193,71 @@ class _BodyRecordCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${record.waterConsumedToday.toStringAsFixed(0)} / '
-                      '${record.recommendedWaterGoalMl.toStringAsFixed(0)} ml',
+                      '${record.waterConsumedToday.toInt()} / '
+                      '${record.recommendedWaterGoalMl.toInt()} ml',
                       style: TextStyle(
                         color: AppColors.textPrimaryOf(context),
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(10),
                       child: LinearProgressIndicator(
                         value: pct.toDouble(),
-                        minHeight: 6,
+                        minHeight: 10,
                         backgroundColor:
-                            AppColors.borderOf(context),
+                            AppColors.borderOf(context).withValues(alpha: 0.5),
                         valueColor: AlwaysStoppedAnimation<Color>(color),
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 16),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.wb_sunny_rounded,
-                        size: 12,
-                        color: AppColors.textMutedOf(context),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        record.weather,
-                        style: TextStyle(
-                          color: AppColors.textMutedOf(context),
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.directions_run_rounded,
-                        size: 12,
-                        color: AppColors.textMutedOf(context),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        record.physicalActivity,
-                        style: TextStyle(
-                          color: AppColors.textMutedOf(context),
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              _InfoBadge(
+                icon: Icons.directions_run_rounded,
+                label: record.physicalActivity,
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InfoBadge extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  const _InfoBadge({required this.icon, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: AppColors.backgroundOf(context),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.borderOf(context), width: 0.5),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: AppColors.textMutedOf(context)),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: TextStyle(
+              color: AppColors.textMutedOf(context),
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ],
       ),
@@ -428,32 +304,39 @@ class _SkinRecordCard extends StatelessWidget {
     final color = statusColor(record.predictedHydrationLevel);
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: AppColors.cardOf(context),
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color: AppColors.borderOf(context),
-          width: 0.5,
+          color: color.withValues(alpha: 0.2),
+          width: 1.2,
         ),
+        boxShadow: [
+          BoxShadow(
+            color: color.withValues(alpha: 0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Row(
         children: [
           Container(
-            width: 44,
-            height: 44,
+            width: 56,
+            height: 56,
             decoration: BoxDecoration(
               color: color.withValues(alpha: 0.12),
               shape: BoxShape.circle,
             ),
             child: Icon(
               statusIcon(record.predictedHydrationLevel),
-              size: 22,
+              size: 28,
               color: color,
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -464,24 +347,24 @@ class _SkinRecordCard extends StatelessWidget {
                       record.predictedHydrationLevel.tr(),
                       style: TextStyle(
                         color: color,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
                       ),
                     ),
                     if (record.hydrationPercentage > 0) ...[
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 10),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 2),
+                            horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
-                          color: color.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(8),
+                          color: color.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(
                           '${record.hydrationPercentage.toStringAsFixed(0)}%',
                           style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w900,
                             color: color,
                           ),
                         ),
@@ -489,26 +372,28 @@ class _SkinRecordCard extends StatelessWidget {
                     ],
                   ],
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 8),
                 if (record.skinTemperature != null)
                   Text(
-                    '${'skin'.tr()}: ${record.skinTemperature!.toStringAsFixed(1)}°C  '
+                    '${'skin'.tr()}: ${record.skinTemperature!.toStringAsFixed(1)}°C | '
                     '${'cap'.tr()}: ${record.electricalCapacitance?.toStringAsFixed(1)} pF',
                     style: TextStyle(
                       color: AppColors.textMutedOf(context),
-                      fontSize: 12,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
               ],
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 12),
           Text(
             DateFormat('MMM d\nHH:mm').format(record.createdAt.toLocal()),
             textAlign: TextAlign.right,
             style: TextStyle(
               color: AppColors.textMutedOf(context),
-              fontSize: 11,
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ],

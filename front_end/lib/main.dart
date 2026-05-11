@@ -104,7 +104,7 @@ class _MainShellState extends State<MainShell> {
               setState(() => _pendingWaterMl = ml);
             },
           ),
-          const HistoryScreen(),
+          const HistoryScreen(isMain: true),
           const ProfileScreen(),
           const SettingsScreen(),
         ],

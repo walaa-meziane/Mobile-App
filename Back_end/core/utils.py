@@ -5,32 +5,42 @@ from datetime import datetime
 from django.conf import settings
 
 
-def calculate_water_goal(weight, age, gender, activity, weather):
-    """حساب الهدف اليومي للماء بناءً على بيانات المستخدم"""
-    if age is None:
-        age = 25
-    if weight is None:
+def calculate_water_goal(weight, age=None, gender=None, activity="Moderate", weather="Normal", exercise_minutes=0):
+    """
+    حساب الهدف اليومي للماء (EFSA & ACSM)
+    1. Base = weight * 35
+    2. Activity multiplier: Low=1.10, Moderate=1.20, High=1.50
+    3. Climate extra: Hot=+500
+    4. Exercise extra: (exercise_minutes / 30) * 400
+    5. Multiply by 0.80 (80% from drinks, 20% from food)
+    6. Clamp between 1500 and 5000
+    """
+    if weight is None or weight <= 0:
         weight = 70
-    if gender is None:
-        gender = "Male"
 
+    # 1. Base
     goal = weight * 35
 
-    goal += {"Low": 0, "Moderate": 350, "High": 600}.get(activity, 0)
-    goal += {"Cold": -200, "Normal": 0, "Hot": 500}.get(weather, 0)
-    goal += {"Male": 0, "Female": -200}.get(gender, 0)
+    # 2. Activity Multiplier
+    activity_multiplier = {"Low": 1.10, "Moderate": 1.20, "High": 1.50}.get(activity, 1.20)
+    goal = goal * activity_multiplier
 
-    if age < 30:
-        factor = 1.00
-    elif age <= 55:
-        factor = 0.95
-    else:
-        factor = 0.90
+    # 3. Climate Extra
+    climate_extra = {"Cold": 0, "Normal": 0, "Hot": 500}.get(weather, 0)
+    goal += climate_extra
 
-    goal = goal * factor
+    # 4. Exercise Extra
+    exercise_extra = (exercise_minutes / 30.0) * 400
+    goal += exercise_extra
+
+    # 5. Food factor (80% drinks)
+    goal = goal * 0.80
+
+    # 6. Clamp
     goal = max(goal, 1500)
     goal = min(goal, 5000)
 
+    # 9. Return rounded integer
     return round(goal)
 
 

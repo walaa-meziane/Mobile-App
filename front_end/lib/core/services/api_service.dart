@@ -117,6 +117,16 @@ class ApiService {
     );
     return _decode(res);
   }
+  static Future<Map<String, dynamic>> undoWater({int? logId}) async {
+    final uri = logId != null
+        ? Uri.parse('$baseUrl/api/hydration/undo/?log_id=$logId')
+        : Uri.parse('$baseUrl/api/hydration/undo/');
+    final res = await http.delete(
+      uri,
+      headers: await _headers(auth: true),
+    );
+    return _decode(res);
+  }
 
   static Future<Map<String, dynamic>> getCurrentSession() async {
     final res = await http.get(

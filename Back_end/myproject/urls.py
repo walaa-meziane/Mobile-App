@@ -6,7 +6,7 @@ from core.views import (
     home,
     register,
     get_profile, update_profile,
-    start_session, end_session, log_water, get_current_session,
+    start_session, end_session, log_water, undo_water, get_current_session,
     analyze_body_hydration, body_dashboard, body_history,
     analyze_skin, skin_history,
     final_status, final_history,
@@ -26,6 +26,7 @@ urlpatterns = [
     path('api/hydration/start/', start_session, name='session-start'),
     path('api/hydration/end/', end_session, name='session-end'),
     path('api/hydration/log/', log_water, name='session-log'),
+    path('api/hydration/undo/', undo_water, name='session-undo'),
     path('api/hydration/current/', get_current_session, name='session-current'),
 
     path('api/body/analyze/', analyze_body_hydration, name='body-analyze'),
