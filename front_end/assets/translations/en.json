@@ -263,5 +263,6 @@
   "High": "High",
   "Normal": "Normal",
   "Cold": "Cold",
-  "Hot": "Hot"
+  "Hot": "Hot",
+  "delete": "Delete"
 }

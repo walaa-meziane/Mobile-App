@@ -92,7 +92,7 @@ class BleService {
 
   Future<void> sendLedOn() async {
     if (_vibrateChar == null) return;
-    final command = utf8.encode("LED_ON");
+    final command = utf8.encode("VIBRATE");
     await _vibrateChar!.write(command, withoutResponse: false);
   }
 
@@ -104,17 +104,22 @@ class BleService {
       final parts = str.split(',');
       if (parts.length < 5) return;
 
-      double? parseValue(String part) {
+      // Parse key:value format — works for both old and new ESP32 format
+      final Map<String, double> values = {};
+      for (final part in parts) {
         final colonIndex = part.indexOf(':');
-        if (colonIndex == -1) return null;
-        return double.tryParse(part.substring(colonIndex + 1).trim());
+        if (colonIndex == -1) continue;
+        final key = part.substring(0, colonIndex).trim().toLowerCase();
+        final val = double.tryParse(part.substring(colonIndex + 1).trim());
+        if (val != null) values[key] = val;
       }
 
-      final skinTemp    = parseValue(parts[0]);
-      final ambientTemp = parseValue(parts[1]);
-      final humidity    = parseValue(parts[2]);
-      final conductance = parseValue(parts[3]);
-      final capacitance = parseValue(parts[4]);
+      // New ESP32 format keys
+      final skinTemp    = values['bodytemp'];
+      final ambientTemp = values['airtemp'];
+      final humidity    = values['humidity'];
+      final conductance = values['gsr'];
+      final capacitance = values['capac'];
 
       if (skinTemp == null || ambientTemp == null ||
           humidity == null || conductance == null ||

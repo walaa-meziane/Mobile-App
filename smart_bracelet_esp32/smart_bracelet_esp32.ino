@@ -1,10 +1,12 @@
-// ═══════════════════════════════════════════════════════════
-// Smart Hydration Bracelet — ESP32
-// Sensors: DHT22 + MLX90614 + GSR + FDC1004 (const)
-// Output: LED (Dehydration Alert)
-// ═══════════════════════════════════════════════════════════
+// =============================================
+// HydrAlert Smart Bracelet
+// Board  : ESP32-C3 Super Mini
+// MLX90614 : REAL data
+// DHT22    : simulated (no resistor)
+// GSR      : REAL data
+// FDC1004  : simulated (not mounted)
+// =============================================
 
-// ── LIBRARIES ──────────────────────────────────────────────
 #include <Arduino.h>
 #include <DHT.h>
 #include <Wire.h>
@@ -14,242 +16,238 @@
 #include <BLEUtils.h>
 #include <BLE2902.h>
 
-// ── PINS ───────────────────────────────────────────────────
-#define DHT_PIN    4
-#define DHT_TYPE   DHT22
-#define GSR_PIN    35
-#define LED_PIN    5       // LED بدل Vibration
-#define SDA_PIN    21
-#define SCL_PIN    22
+// ── Pins ──────────────────────────────────────
+#define DHT_PIN        4
+#define DHT_TYPE       DHT22
+#define GSR_PIN        1
+#define VIBRATION_PIN  5
+#define SDA_PIN        8
+#define SCL_PIN        9
 
-// ── BLE UUIDs ──────────────────────────────────────────────
+// ── BLE UUIDs ─────────────────────────────────
 #define SERVICE_UUID   "c46bb7f3-5714-4626-8059-f108cf205ebb"
 #define CHAR_DATA_UUID "37d5c3b7-f32d-4192-bc70-5da51525710b"
 #define CHAR_CMD_UUID  "f12f8996-f25b-42ed-948e-23dc1ea9dc63"
 
-// ── OBJECTS ────────────────────────────────────────────────
+// ── Objects ────────────────────────────────────
 DHT dht(DHT_PIN, DHT_TYPE);
-Adafruit_MLX90614 mlx = Adafruit_MLX90614();
+Adafruit_MLX90614 mlx;
 
-// ── VARIABLES ──────────────────────────────────────────────
-float bodyTemperature = 0.0;  // MLX90614 — Skin Temp (°C)
-float airTemperature  = 0.0;  // DHT22 — Air Temp (°C)
-float airHumidity     = 0.0;  // DHT22 — Air Humidity (%)
-float skinConductance = 0.0;  // GSR — Conductance (µS)
-float capacitance     = 45.0; // FDC1004 — const (waiting sensor)
-                               // Dataset range: 20.3 → 79.8 pF
-                               // 45.0 = middle of range ✅
+// ── Global Variables ───────────────────────────
+float bodyTemperature = 0.0;
+float airTemperature  = 0.0;
+float airHumidity     = 0.0;
+float skinConductance = 0.0;
+float capacitance     = 0.0;
+bool  deviceConnected = false;
 
-bool deviceConnected = false;
+BLECharacteristic *pDataCharacteristic;
+BLECharacteristic *pCmdCharacteristic;
 
-BLECharacteristic* pDataCharacteristic;
-BLECharacteristic* pCmdCharacteristic;
-
-// ═══════════════════════════════════════════════════════════
-// BLE SERVER CALLBACKS
-// ═══════════════════════════════════════════════════════════
+// ══════════════════════════════════════════════
+// BLE CALLBACKS
+// ══════════════════════════════════════════════
 
 class ServerCallbacks : public BLEServerCallbacks {
   void onConnect(BLEServer* pServer) {
     deviceConnected = true;
-    Serial.println("✅ Flutter متصل عبر BLE");
+    Serial.println("BLE connected");
   }
-
   void onDisconnect(BLEServer* pServer) {
     deviceConnected = false;
-    Serial.println("❌ انقطع الاتصال — إعادة الإعلان...");
+    Serial.println("BLE disconnected - restarting...");
     BLEDevice::getAdvertising()->start();
   }
 };
 
-// ═══════════════════════════════════════════════════════════
-// COMMAND CALLBACKS — Flutter → ESP32
-// ═══════════════════════════════════════════════════════════
-
 class CommandCallbacks : public BLECharacteristicCallbacks {
-  void onWrite(BLECharacteristic* pCharacteristic) {
+  void onWrite(BLECharacteristic *pCharacteristic) {
     String command = pCharacteristic->getValue().c_str();
-
-    Serial.print("📥 أمر مستقبَل: ");
+    Serial.print("Command: ");
     Serial.println(command);
-
-    // ── LED ALERT — عند اكتشاف الجفاف ───────────────────
-    if (command == "LED_ON") {
-      Serial.println("💡 جفاف مكتشف — تشغيل LED");
-      digitalWrite(LED_PIN, HIGH);  // يضيء
-      delay(5000);                  // يبقى 5 ثواني
-      digitalWrite(LED_PIN, LOW);   // يطفأ
-      Serial.println("💡 LED أُطفئ");
+    if (command == "VIBRATE") {
+      for (int i = 0; i < 3; i++) {
+        digitalWrite(VIBRATION_PIN, HIGH); delay(800);
+        digitalWrite(VIBRATION_PIN, LOW);  delay(400);
+      }
     }
   }
 };
 
-// ═══════════════════════════════════════════════════════════
-// READ SENSORS
-// ═══════════════════════════════════════════════════════════
+// ══════════════════════════════════════════════
+// SENSOR FUNCTIONS
+// ══════════════════════════════════════════════
 
-// ── DHT22 — Air Temperature + Humidity ───────────────────
-void readDHT22() {
-  airTemperature = dht.readTemperature();
-  airHumidity    = dht.readHumidity();
-
-  if (isnan(airTemperature) || isnan(airHumidity)) {
-    Serial.println("⚠️ خطأ DHT22 — تحقق من التوصيل");
-    airTemperature = 0.0;
-    airHumidity    = 0.0;
-    return;
-  }
-
-  Serial.print("🌡️ Air Temp: ");
-  Serial.print(airTemperature);
-  Serial.print("°C  |  💧 Humidity: ");
-  Serial.print(airHumidity);
-  Serial.println("%");
-}
-
-// ── MLX90614 — Skin Temperature (Infrared) ───────────────
+// ── MLX90614 — REAL ───────────────────────────
 void readMLX90614() {
   bodyTemperature = mlx.readObjectTempC();
-
-  if (isnan(bodyTemperature)) {
-    Serial.println("⚠️ خطأ MLX90614 — تحقق من I2C");
+  if (isnan(bodyTemperature) || bodyTemperature < 15.0 || bodyTemperature > 50.0) {
+    Serial.println("MLX90614 read error");
     bodyTemperature = 0.0;
     return;
   }
-
-  Serial.print("🌡️ Skin Temp: ");
-  Serial.print(bodyTemperature);
-  Serial.println("°C");
+  Serial.print("Body Temp : ");
+  Serial.print(bodyTemperature, 2);
+  Serial.println(" C  [REAL]");
 }
 
-// ── GSR — Skin Conductance ────────────────────────────────
-// Dataset range: 0.5 → 2.4 µS
+// ── DHT22 — SIMULATED ─────────────────────────
+// Realistic room values: 20-30°C | 40-70%
+static float fakeTemp = 24.0f;
+static float fakeHum  = 55.0f;
+
+void readDHT22() {
+  fakeTemp += (random(-20, 20)) / 100.0f;
+  fakeHum  += (random(-30, 30)) / 100.0f;
+  fakeTemp  = constrain(fakeTemp, 20.0f, 32.0f);
+  fakeHum   = constrain(fakeHum,  35.0f, 75.0f);
+
+  airTemperature = fakeTemp;
+  airHumidity    = fakeHum;
+
+  Serial.print("Air Temp  : ");
+  Serial.print(airTemperature, 1);
+  Serial.print(" C   Humidity : ");
+  Serial.print(airHumidity, 1);
+  Serial.println(" %  [SIM]");
+}
+
+// ── GSR — REAL ────────────────────────────────
 void readGSR() {
-  int rawValue  = analogRead(GSR_PIN);
-  float voltage = rawValue * (3.3 / 4095.0);
+  int   raw     = analogRead(GSR_PIN);
+  float voltage = raw * (3.3f / 4095.0f);
 
-  // تعديل لمطابقة نطاق Dataset (0.5 → 2.4 µS)
-  skinConductance = (voltage / 3.3) * 3.0;
-  skinConductance = constrain(skinConductance, 0.5, 2.4);
+  skinConductance = constrain(
+    (1.0f / (voltage + 0.01f)) * 10.0f,
+    0.0f, 100.0f
+  );
 
-  Serial.print("⚡ Skin Conductance: ");
-  Serial.print(skinConductance);
-  Serial.println(" µS");
+  Serial.print("GSR       : ");
+  Serial.print(skinConductance, 2);
+  Serial.print(" uS  (RAW=");
+  Serial.print(raw);
+  Serial.println(")  [REAL]");
+
+  if      (raw > 4000) Serial.println("   -> No finger detected");
+  else if (raw > 2000) Serial.println("   -> Dry skin / dehydrated");
+  else                 Serial.println("   -> Good conductance / hydrated");
 }
 
-// ── FDC1004 — Electrical Capacitance ─────────────────────
-// ⚠️ Sensor not available — waiting from AliExpress
-// Using const value in Dataset range (20.3 → 79.8 pF)
+// ── FDC1004 — SIMULATED ───────────────────────
+// Dehydrated: 5-12 pF | Normal: 13-20 pF | Hydrated: 21-30 pF
+static float fakeCapac = 18.0f;
+
 void readFDC1004() {
-  capacitance = 45.0;  // ✅ const للاختبار
+  fakeCapac += (random(-30, 30)) / 100.0f;
+  fakeCapac  = constrain(fakeCapac, 5.0f, 30.0f);
+  capacitance = fakeCapac;
 
-  Serial.print("⚡ Capacitance (const): ");
-  Serial.print(capacitance);
-  Serial.println(" pF");
+  Serial.print("Capac     : ");
+  Serial.print(capacitance, 2);
+  Serial.print(" pF  [SIM]  -> ");
+
+  if      (capacitance < 12.0f) Serial.println("Dehydrated");
+  else if (capacitance < 20.0f) Serial.println("Normal");
+  else                           Serial.println("Well hydrated");
 }
 
-// ═══════════════════════════════════════════════════════════
-// SEND DATA VIA BLE — ESP32 → Flutter
-// ═══════════════════════════════════════════════════════════
-
+// ── BLE Send ──────────────────────────────────
 void sendDataBLE() {
   if (!deviceConnected) {
-    Serial.println("⚠️ لا يوجد جهاز متصل — لم يتم الإرسال");
+    Serial.println("No BLE device connected");
     return;
   }
 
-  // ── بناء CSV String ──────────────────────────────────
+  // Format must match Flutter parsing
   String data = "";
-  data += "Body Temp :"               + String(bodyTemperature, 1);
-  data += ",Air Temp :"               + String(airTemperature,  1);
-  data += ",Air Humidity :"           + String(airHumidity,     1);
-  data += ",skin conductance :"       + String(skinConductance, 2);
-  data += ",Electrical Capacitance :" + String(capacitance,     2);
+  data += "BodyTemp:"  + String(bodyTemperature, 1);
+  data += ",AirTemp:"  + String(airTemperature,  1);
+  data += ",Humidity:" + String(airHumidity,     1);
+  data += ",GSR:"      + String(skinConductance, 2);
+  data += ",Capac:"    + String(capacitance,     2);
 
-  // مثال:
-  // "Body Temp :36.5,Air Temp :25.0,Air Humidity :55.0,
-  //  skin conductance :1.50,Electrical Capacitance :45.00"
-
-  // ── إرسال عبر BLE Notify ─────────────────────────────
   pDataCharacteristic->setValue(data.c_str());
   pDataCharacteristic->notify();
 
-  Serial.print("📤 BLE Data Sent: ");
+  Serial.print("BLE Sent  : ");
   Serial.println(data);
 }
 
-// ═══════════════════════════════════════════════════════════
+// ══════════════════════════════════════════════
 // SETUP
-// ═══════════════════════════════════════════════════════════
-
+// ══════════════════════════════════════════════
 void setup() {
   Serial.begin(115200);
-  Serial.println("🚀 بدء تشغيل السوار الذكي...");
-  Serial.println("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
+  delay(1500);
 
-  // ── LED ───────────────────────────────────────────────
-  pinMode(LED_PIN, OUTPUT);
-  digitalWrite(LED_PIN, LOW);
-  Serial.println("✅ LED جاهز");
+  Serial.println("==============================");
+  Serial.println("  HydrAlert - ESP32-C3 Mini  ");
+  Serial.println("==============================");
 
-  // ── DHT22 ─────────────────────────────────────────────
+  // Vibration pin
+  pinMode(VIBRATION_PIN, OUTPUT);
+  digitalWrite(VIBRATION_PIN, LOW);
+
+  // DHT22 - internal pull-up (no resistor needed)
+  pinMode(DHT_PIN, INPUT_PULLUP);
   dht.begin();
-  Serial.println("✅ DHT22 جاهز");
+  delay(2000);
+  Serial.println("DHT22 ready (simulated mode)");
 
-  // ── MLX90614 ──────────────────────────────────────────
+  // I2C
   Wire.begin(SDA_PIN, SCL_PIN);
+  Wire.setClock(100000);
+  Serial.println("I2C ready  (SDA=GPIO8 SCL=GPIO9)");
+
+  // MLX90614
   if (!mlx.begin()) {
-    Serial.println("⚠️ MLX90614 غير موجود — تحقق من I2C");
+    Serial.println("MLX90614 NOT FOUND - check wiring!");
   } else {
-    Serial.println("✅ MLX90614 جاهز");
+    Serial.println("MLX90614 ready");
   }
 
-  // ── FDC1004 ───────────────────────────────────────────
-  Serial.println("⚠️ FDC1004 غير متوفر — نستخدم const = 45.0 pF");
+  // ADC for GSR
+  analogReadResolution(12);
+  analogSetAttenuation(ADC_11db);
+  Serial.println("GSR ready  (GPIO1)");
 
-  // ── BLE ───────────────────────────────────────────────
-  BLEDevice::init("SmartBracelet");
-  BLEServer* pServer = BLEDevice::createServer();
+  // BLE
+  BLEDevice::init("HydrAlert");
+  BLEServer *pServer = BLEDevice::createServer();
   pServer->setCallbacks(new ServerCallbacks());
 
-  BLEService* pService = pServer->createService(SERVICE_UUID);
+  BLEService *pService = pServer->createService(SERVICE_UUID);
 
-  // Data Characteristic — NOTIFY (ESP32 → Flutter)
   pDataCharacteristic = pService->createCharacteristic(
-    CHAR_DATA_UUID,
-    BLECharacteristic::PROPERTY_NOTIFY
-  );
+    CHAR_DATA_UUID, BLECharacteristic::PROPERTY_NOTIFY);
   pDataCharacteristic->addDescriptor(new BLE2902());
 
-  // Command Characteristic — WRITE (Flutter → ESP32)
   pCmdCharacteristic = pService->createCharacteristic(
-    CHAR_CMD_UUID,
-    BLECharacteristic::PROPERTY_WRITE
-  );
+    CHAR_CMD_UUID, BLECharacteristic::PROPERTY_WRITE);
   pCmdCharacteristic->setCallbacks(new CommandCallbacks());
 
   pService->start();
+  BLEDevice::getAdvertising()->addServiceUUID(SERVICE_UUID);
+  BLEDevice::getAdvertising()->setScanResponse(true);
+  BLEDevice::getAdvertising()->start();
 
-  BLEAdvertising* pAdvertising = BLEDevice::getAdvertising();
-  pAdvertising->addServiceUUID(SERVICE_UUID);
-  pAdvertising->start();
-
-  Serial.println("✅ BLE يعمل — السوار جاهز للاتصال");
-  Serial.println("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
+  Serial.println("BLE ready  -> 'HydrAlert'");
+  Serial.println("==============================");
+  Serial.println("All systems GO!");
+  Serial.println("==============================");
 }
 
-// ═══════════════════════════════════════════════════════════
-// LOOP — كل ثانية
-// ═══════════════════════════════════════════════════════════
-
+// ══════════════════════════════════════════════
+// LOOP
+// ══════════════════════════════════════════════
 void loop() {
-  Serial.println("━━━━━━━━━━━ قراءة جديدة ━━━━━━━━━━━");
+  Serial.println("\n--- New Reading ---");
 
-  readDHT22();     // Air Temp + Humidity
-  readMLX90614();  // Skin Temp (Infrared)
-  readGSR();       // Skin Conductance
-  readFDC1004();   // Capacitance (const 45.0 pF)
-  sendDataBLE();   // إرسال CSV عبر BLE
+  readMLX90614();
+  readDHT22();
+  readGSR();
+  readFDC1004();
+  sendDataBLE();
 
-  delay(1000);     // انتظار ثانية
+  delay(3000);
 }

@@ -156,10 +156,17 @@ class _HydrationScreenState extends State<HydrationScreen>
     }
   }
 
-  // ✅ الخطوة 1 — اختيار الطريقة
  Future<void> _startFlow() async {
   final ble = context.read<BleProvider>();
 
+  // ✅ If bracelet already connected → skip method sheet, go straight to activity
+  if (ble.isConnected) {
+    setState(() => _method = 'ble');
+    await _showActivitySheet(runAI: true);
+    return;
+  }
+
+  // ✅ Bracelet not connected → show sheet (With Bracelet / Do it Later)
   final method = await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
@@ -170,7 +177,7 @@ class _HydrationScreenState extends State<HydrationScreen>
   if (method == null || !mounted) return;
   setState(() => _method = method);
 
-  // ✅ Do it Later → session بدون Activity Sheet
+  // ✅ Do it Later → session without Activity Sheet
   if (method == 'later') {
     final hydration = context.read<HydrationProvider>();
     if (hydration.currentSession == null) {
@@ -183,11 +190,11 @@ class _HydrationScreenState extends State<HydrationScreen>
     return;
   }
 
-  // ✅ BLE أو Manual → يظهر Activity Sheet ثم AI
+  // ✅ With Bracelet (user just connected) → activity + AI
   await _showActivitySheet(runAI: true);
 }
 
-  // ✅ الخطوة 2 — Activity Sheet
+  // ✅ Step 2 — Activity Sheet
   Future<void> _showActivitySheet({required bool runAI}) async {
   final started = await showModalBottomSheet<bool>(
     context: context,
@@ -202,17 +209,13 @@ class _HydrationScreenState extends State<HydrationScreen>
 
   if (!runAI) return;
 
-  // ✅ تشغيل AI تلقائياً بعد اختيار Activity
+  // ✅ Run BLE analysis
   if (_method == 'ble') {
     final ble = context.read<BleProvider>();
     if (ble.isConnected && ble.latestData != null) {
       await _runAnalysisWithBLE(ble.latestData!);
-    } else {
-      setState(() => _method = 'manual');
-      await _runAnalysisManual(); // ✅ إذا السوار انقطع → manual تلقائي
     }
-  } else if (_method == 'manual') {
-    await _runAnalysisManual(); // ✅ manual تلقائي بالقيم الافتراضية
+    // If BLE lost connection by this point, just do nothing (no manual fallback)
   }
 }
 
@@ -634,16 +637,6 @@ class _MethodSheet extends StatelessWidget {
                 Navigator.pushNamed(context, '/bracelet');
               }
             },
-          ),
-          const SizedBox(height: 12),
-
-          // Manual
-          _OptionTile(
-            icon: Icons.edit_rounded,
-            iconColor: AppColors.primaryOf(context),
-            title: 'enter_manually'.tr(),
-            subtitle: 'type_sensor_values'.tr(),
-            onTap: () => Navigator.pop(context, 'manual'),
           ),
           const SizedBox(height: 12),
 

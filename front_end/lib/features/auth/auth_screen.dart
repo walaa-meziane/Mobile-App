@@ -580,11 +580,21 @@ class _RegisterFormState extends State<_RegisterForm> {
                 prefixIcon:
                     Icon(Icons.wc_rounded, color: textMuted),
               ),
+              selectedItemBuilder: (context) => [
+                Text('gender_male'.tr(),
+                    style: TextStyle(color: AppColors.textPrimaryOf(context))),
+                Text('gender_female'.tr(),
+                    style: TextStyle(color: AppColors.textPrimaryOf(context))),
+              ],
               items: [
                 DropdownMenuItem(
-                    value: 'Male', child: Text('gender_male'.tr())),
+                    key: const ValueKey('Male'),
+                    value: 'Male',
+                    child: Text('gender_male'.tr())),
                 DropdownMenuItem(
-                    value: 'Female', child: Text('gender_female'.tr())),
+                    key: const ValueKey('Female'),
+                    value: 'Female',
+                    child: Text('gender_female'.tr())),
               ],
               onChanged: (v) => setState(() => _gender = v),
               validator: (v) =>

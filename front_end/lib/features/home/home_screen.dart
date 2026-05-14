@@ -476,6 +476,29 @@ class _HomeScreenState extends State<HomeScreen>
                               ),
                             ),
                           ),
+                        ] else if (pendingWater > 0) ...[
+                          const SizedBox(width: 8),
+                          InkWell(
+                            onTap: () {
+                              widget.onPendingWaterChanged?.call(0.0);
+                            },
+                            borderRadius: BorderRadius.circular(12),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: AppColors.dehydrated.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                'delete'.tr(),
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.dehydrated,
+                                ),
+                              ),
+                            ),
+                          ),
                         ],
                       ],
                     ),
