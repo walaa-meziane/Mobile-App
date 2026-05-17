@@ -11,11 +11,20 @@ import 'package:intl/intl.dart';
 
 class HomeScreen extends StatefulWidget {
   final double pendingWaterMl;
+  final List<double> pendingLogs;
+  final ValueChanged<double>? onAddPending;
+  final ValueChanged<int>? onRemovePendingAt;
+  final VoidCallback? onClearPending;
+  // Keep for back-compat (unused now)
   final ValueChanged<double>? onPendingWaterChanged;
 
   const HomeScreen({
     super.key,
     this.pendingWaterMl = 0,
+    this.pendingLogs = const [],
+    this.onAddPending,
+    this.onRemovePendingAt,
+    this.onClearPending,
     this.onPendingWaterChanged,
   });
 
@@ -88,8 +97,8 @@ class _HomeScreenState extends State<HomeScreen>
         ));
       }
     } else {
+      widget.onAddPending?.call(ml);
       final newTotal = widget.pendingWaterMl + ml;
-      widget.onPendingWaterChanged?.call(newTotal);
       messenger.clearSnackBars();
       messenger.showSnackBar(SnackBar(
         content: Text(
@@ -376,21 +385,23 @@ class _HomeScreenState extends State<HomeScreen>
                                 ),
                                 const SizedBox(height: 10),
                                 ble.isConnected && ble.latestData != null
-                                    ? Row(children: [
-                                        _SensorTile(
-                                          icon: Icons.thermostat_rounded,
-                                          label: 'skin_temp'.tr(),
-                                          value:
-                                              '${ble.latestData!.skinTemp.toStringAsFixed(1)}°C',
-                                        ),
-                                        const SizedBox(width: 18),
-                                        _SensorTile(
-                                          icon: Icons.water_drop_rounded,
-                                          label: 'humidity'.tr(),
-                                          value:
-                                              '${ble.latestData!.humidity.toStringAsFixed(0)}%',
-                                        ),
-                                      ])
+                                    ? Wrap(
+                                        spacing: 12,
+                                        runSpacing: 8,
+                                        children: [
+                                          _SensorTile(
+                                            icon: Icons.thermostat_rounded,
+                                            label: 'skin_temp'.tr(),
+                                            value:
+                                                '${ble.latestData!.skinTemp.toStringAsFixed(1)}°C',
+                                          ),
+                                          _SensorTile(
+                                            icon: Icons.water_drop_rounded,
+                                            label: 'humidity'.tr(),
+                                            value:
+                                                '${ble.latestData!.humidity.toStringAsFixed(0)}%',
+                                          ),
+                                        ])
                                     : Container(
                                         padding: const EdgeInsets.symmetric(
                                             horizontal: 10, vertical: 6),
@@ -476,25 +487,36 @@ class _HomeScreenState extends State<HomeScreen>
                               ),
                             ),
                           ),
-                        ] else if (pendingWater > 0) ...[
+                        ] else ...[
                           const SizedBox(width: 8),
                           InkWell(
                             onTap: () {
-                              widget.onPendingWaterChanged?.call(0.0);
+                              showModalBottomSheet(
+                                context: context,
+                                isScrollControlled: true,
+                                backgroundColor: Colors.transparent,
+                                builder: (_) => _PendingWaterEditSheet(
+                                  logs: widget.pendingLogs,
+                                  onRemoveAt: (i) =>
+                                      widget.onRemovePendingAt?.call(i),
+                                  onClearAll: () =>
+                                      widget.onClearPending?.call(),
+                                ),
+                              );
                             },
                             borderRadius: BorderRadius.circular(12),
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                               decoration: BoxDecoration(
-                                color: AppColors.dehydrated.withValues(alpha: 0.1),
+                                color: primary.withValues(alpha: 0.1),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Text(
-                                'delete'.tr(),
-                                style: const TextStyle(
+                                'edit'.tr(),
+                                style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
-                                  color: AppColors.dehydrated,
+                                  color: primary,
                                 ),
                               ),
                             ),
@@ -1104,3 +1126,231 @@ class _WaterLogsSheet extends StatelessWidget {
     );
   }
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PENDING WATER EDIT SHEET
+// ═══════════════════════════════════════════════════════════════════════════
+
+class _PendingWaterEditSheet extends StatefulWidget {
+  final List<double> logs;
+  final ValueChanged<int>? onRemoveAt;
+  final VoidCallback? onClearAll;
+
+  const _PendingWaterEditSheet({
+    required this.logs,
+    this.onRemoveAt,
+    this.onClearAll,
+  });
+
+  @override
+  State<_PendingWaterEditSheet> createState() =>
+      _PendingWaterEditSheetState();
+}
+
+class _PendingWaterEditSheetState extends State<_PendingWaterEditSheet> {
+  // Local mutable copy — so the sheet updates instantly without waiting for parent
+  late final List<double> _localLogs;
+
+  @override
+  void initState() {
+    super.initState();
+    _localLogs = List<double>.from(widget.logs);
+  }
+
+  void _removeAt(int realIndex) {
+    setState(() => _localLogs.removeAt(realIndex));
+    widget.onRemoveAt?.call(realIndex);
+    if (_localLogs.isEmpty && mounted) Navigator.pop(context);
+  }
+
+  void _clearAll() {
+    widget.onClearAll?.call();
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = AppColors.primaryOf(context);
+    final lang    = Localizations.localeOf(context).languageCode;
+    final total   = _localLogs.fold(0.0, (s, v) => s + v);
+
+    final String title = lang == 'ar'
+        ? 'تعديل الماء المعلّق'
+        : lang == 'fr' ? "Modifier l'eau en attente" : 'Edit Pending Water';
+    final String clearLabel = lang == 'ar'
+        ? 'مسح الكل'
+        : lang == 'fr' ? 'Tout effacer' : 'Clear All';
+    final String emptyLabel = lang == 'ar'
+        ? 'لا يوجد ماء مسجّل'
+        : lang == 'fr' ? 'Aucune eau enregistrée' : 'No water logged yet';
+    final String totalLabel = lang == 'ar'
+        ? 'الإجمالي'
+        : lang == 'fr' ? 'Total' : 'Total';
+
+    return Container(
+      height: MediaQuery.of(context).size.height * 0.6,
+      decoration: BoxDecoration(
+        color: AppColors.backgroundOf(context),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Handle bar
+          Center(
+            child: Container(
+              width: 40, height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.borderOf(context),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+
+          // Title + total badge
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(title,
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimaryOf(context),
+                  letterSpacing: -0.3,
+                ),
+              ),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: primary.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: primary.withValues(alpha: 0.25)),
+                ),
+                child: Text(
+                  '$totalLabel: ${total.toInt()} ml',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: primary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+
+          // List
+          Expanded(
+            child: _localLogs.isEmpty
+                ? Center(
+                    child: Text(
+                      emptyLabel,
+                      style: TextStyle(
+                        color: AppColors.textMutedOf(context),
+                        fontSize: 14,
+                      ),
+                    ),
+                  )
+                : ListView.builder(
+                    itemCount: _localLogs.length,
+                    itemBuilder: (ctx, index) {
+                      // Newest first
+                      final realIndex = _localLogs.length - 1 - index;
+                      final ml = _localLogs[realIndex];
+                      return AnimatedSize(
+                        duration: const Duration(milliseconds: 200),
+                        curve: Curves.easeOut,
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 12),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceOf(context),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                                color: AppColors.borderOf(context),
+                                width: 0.5),
+                          ),
+                          child: Row(
+                            children: [
+                              // Water icon
+                              Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: primary.withValues(alpha: 0.10),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Icon(Icons.water_drop_rounded,
+                                    color: primary, size: 18),
+                              ),
+                              const SizedBox(width: 14),
+                              Text(
+                                '${ml.toInt()} ml',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textPrimaryOf(context),
+                                ),
+                              ),
+                              const Spacer(),
+                              // Red trash icon — instant local delete
+                              GestureDetector(
+                                onTap: () => _removeAt(realIndex),
+                                child: Container(
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.dehydrated
+                                        .withValues(alpha: 0.10),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: const Icon(
+                                    Icons.delete_outline_rounded,
+                                    color: AppColors.dehydrated,
+                                    size: 20,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+
+          // Clear all button
+          if (_localLogs.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _clearAll,
+                icon: const Icon(Icons.delete_sweep_rounded,
+                    color: AppColors.dehydrated, size: 18),
+                label: Text(
+                  clearLabel,
+                  style: const TextStyle(
+                    color: AppColors.dehydrated,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  side: const BorderSide(
+                      color: AppColors.dehydrated, width: 1.2),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14)),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+

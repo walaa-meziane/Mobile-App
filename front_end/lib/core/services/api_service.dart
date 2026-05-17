@@ -12,8 +12,7 @@ class ApiException implements Exception {
 }
 
 class ApiService {
-  static const String baseUrl = 'http://127.0.0.1:8000';
-  // static String baseUrl = 'http://127.0.0.1:8000'; // iOS / Web
+  static const String baseUrl = "https://mobile-app-vnfs.onrender.com";
 
   static Future<Map<String, String>> _headers({bool auth = false}) async {
     final headers = <String, String>{'Content-Type': 'application/json'};
@@ -60,6 +59,27 @@ class ApiService {
     );
     _decode(res);
   }
+
+  /// Returns null if available, or a Map<field, errorKey> if taken.
+  static Future<Map<String, String>?> checkEmail({
+    required String email,
+    required String username,
+  }) async {
+    try {
+      final res = await http.post(
+        Uri.parse('$baseUrl/api/check-email/'),
+        headers: await _headers(),
+        body: jsonEncode({'email': email, 'username': username}),
+      );
+      if (res.statusCode == 200) return null; // all good
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      return body.map((k, v) => MapEntry(k, v.toString()));
+    } catch (_) {
+      return null; // network error → let backend catch it at submit
+    }
+  }
+
+
 
   // ── PROFILE ───────────────────────────────────────────────────────────────
 

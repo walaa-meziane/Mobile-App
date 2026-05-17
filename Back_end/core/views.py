@@ -41,6 +41,24 @@ def register(request):
     return Response(serializer.errors, status=400)
 
 
+@api_view(['POST'])
+def check_email(request):
+    """Quick pre-check: is email/username already taken? (no auth required)"""
+    from django.contrib.auth.models import User
+    email    = request.data.get('email', '').strip().lower()
+    username = request.data.get('username', '').strip()
+
+    errors = {}
+    if email and User.objects.filter(email__iexact=email).exists():
+        errors['email'] = 'email_taken'
+    if username and User.objects.filter(username__iexact=username).exists():
+        errors['username'] = 'username_taken'
+
+    if errors:
+        return Response(errors, status=400)
+    return Response({'ok': True})
+
+
 # ═══════════════════════════════════════════════════════════════════════════
 # PROFILE
 # ═══════════════════════════════════════════════════════════════════════════

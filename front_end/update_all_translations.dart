@@ -4,7 +4,7 @@ import 'dart:io';
 void main() async {
   final newKeys = {
     // App Title
-    "app_title": {"en": "Smart Dehydration", "fr": "Déshydratation Intelligente", "ar": "الجفاف الذكي"},
+    "app_title": {"en": "DehydrAlert", "fr": "DehydrAlert", "ar": "DehydrAlert"},
     
     // Settings Screen
     "daily_goal_alerts": {"en": "Daily Goal Alerts", "fr": "Alertes d'Objectif Quotidien", "ar": "تنبيهات الهدف اليومي"},

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_theme.dart';
 import '../../core/providers/auth_provider.dart';
+import '../../core/services/api_service.dart';
 import 'package:easy_localization/easy_localization.dart';
 import '../../widgets/custom_button.dart';
 
@@ -271,6 +272,7 @@ class _RegisterForm extends StatefulWidget {
 
 class _RegisterFormState extends State<_RegisterForm> {
   int _currentStep = 0;
+  bool _isChecking = false; // loading while server validates email
 
   // Step 1
   final _step1Key = GlobalKey<FormState>();
@@ -296,10 +298,51 @@ class _RegisterFormState extends State<_RegisterForm> {
     super.dispose();
   }
 
-  void _nextStep() {
-    if (_step1Key.currentState!.validate()) {
-      setState(() => _currentStep = 1);
+  Future<void> _nextStep() async {
+    if (!_step1Key.currentState!.validate()) return;
+
+    setState(() => _isChecking = true);
+    final errors = await ApiService.checkEmail(
+      email: _emailCtrl.text.trim(),
+      username: _userCtrl.text.trim(),
+    );
+    setState(() => _isChecking = false);
+
+    if (!mounted) return;
+
+    if (errors != null) {
+      // Show field-specific snackbar
+      final lang = Localizations.localeOf(context).languageCode;
+      String msg;
+      if (errors.containsKey('email') && errors.containsKey('username')) {
+        msg = lang == 'ar'
+            ? 'البريد الإلكتروني واسم المستخدم مستخدمان بالفعل'
+            : lang == 'fr'
+                ? 'Email et nom d\'utilisateur déjà utilisés'
+                : 'Email and username are already taken';
+      } else if (errors.containsKey('email')) {
+        msg = lang == 'ar'
+            ? 'هذا البريد الإلكتروني مستخدم بالفعل'
+            : lang == 'fr'
+                ? 'Cet email est déjà utilisé'
+                : 'This email is already taken';
+      } else {
+        msg = lang == 'ar'
+            ? 'اسم المستخدم مستخدم بالفعل'
+            : lang == 'fr'
+                ? 'Ce nom d\'utilisateur est déjà utilisé'
+                : 'This username is already taken';
+      }
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(msg),
+        backgroundColor: AppColors.dehydrated,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ));
+      return;
     }
+
+    setState(() => _currentStep = 1);
   }
 
   void _previousStep() {
@@ -402,10 +445,24 @@ class _RegisterFormState extends State<_RegisterForm> {
                 prefixIcon:
                     Icon(Icons.email_outlined, color: textMuted),
               ),
-              validator: (v) =>
-                  v == null || !v.contains('@')
-                      ? 'email_error'.tr()
-                      : null,
+              validator: (v) {
+                if (v == null || v.trim().isEmpty) {
+                  return 'email_error'.tr();
+                }
+                // Full email regex: name@domain.ext
+                final emailRegex = RegExp(
+                  r'^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$',
+                );
+                if (!emailRegex.hasMatch(v.trim())) {
+                  final lang = Localizations.localeOf(context).languageCode;
+                  return lang == 'ar'
+                      ? 'البريد الإلكتروني غير صحيح (مثال: name@gmail.com)'
+                      : lang == 'fr'
+                          ? 'Email invalide (ex: nom@gmail.com)'
+                          : 'Invalid email (e.g. name@gmail.com)';
+                }
+                return null;
+              },
             ),
             const SizedBox(height: 14),
             TextFormField(
@@ -436,7 +493,8 @@ class _RegisterFormState extends State<_RegisterForm> {
             AppButton(
               label: 'btn_next'.tr(),
               icon: Icons.arrow_forward_rounded,
-              onPressed: _nextStep,
+              isLoading: _isChecking,
+              onPressed: _isChecking ? null : _nextStep,
             ),
           ],
         ),

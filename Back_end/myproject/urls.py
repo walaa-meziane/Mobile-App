@@ -4,7 +4,7 @@ from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from core.views import (
     home,
-    register,
+    register, check_email,
     get_profile, update_profile,
     start_session, end_session, log_water, undo_water, get_current_session,
     analyze_body_hydration, body_dashboard, body_history,
@@ -19,6 +19,7 @@ urlpatterns = [
     path('api/token/', TokenObtainPairView.as_view(), name='token-obtain'),
     path('api/token/refresh/', TokenRefreshView.as_view(), name='token-refresh'),
     path('api/register/', register, name='register'),
+    path('api/check-email/', check_email, name='check-email'),
 
     path('api/profile/', get_profile, name='profile-get'),
     path('api/profile/update/', update_profile, name='profile-update'),

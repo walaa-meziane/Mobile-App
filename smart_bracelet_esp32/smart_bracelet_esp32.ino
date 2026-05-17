@@ -1,5 +1,5 @@
 // =============================================
-// HydrAlert Smart Bracelet
+// DehydrAlert Smart Bracelet
 // Board  : ESP32-C3 Super Mini
 // MLX90614 : REAL data
 // DHT22    : simulated (no resistor)
@@ -181,7 +181,7 @@ void setup() {
   delay(1500);
 
   Serial.println("==============================");
-  Serial.println("  HydrAlert - ESP32-C3 Mini  ");
+  Serial.println("  DehydrAlert - ESP32-C3 Mini  ");
   Serial.println("==============================");
 
   // Vibration pin
@@ -212,7 +212,7 @@ void setup() {
   Serial.println("GSR ready  (GPIO1)");
 
   // BLE
-  BLEDevice::init("HydrAlert");
+  BLEDevice::init("DehydrAlert");
   BLEServer *pServer = BLEDevice::createServer();
   pServer->setCallbacks(new ServerCallbacks());
 
@@ -231,7 +231,7 @@ void setup() {
   BLEDevice::getAdvertising()->setScanResponse(true);
   BLEDevice::getAdvertising()->start();
 
-  Serial.println("BLE ready  -> 'HydrAlert'");
+  Serial.println("BLE ready  -> 'DehydrAlert'");
   Serial.println("==============================");
   Serial.println("All systems GO!");
   Serial.println("==============================");

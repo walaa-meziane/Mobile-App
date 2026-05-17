@@ -5,6 +5,7 @@ import '../../core/constants/app_theme.dart';
 import '../../core/providers/ble_provider.dart';
 import '../../core/providers/hydration_provider.dart';
 import '../../widgets/custom_button.dart';
+import '../../widgets/result_card.dart';
 import '../../core/utils/advice_translator.dart';
 import 'package:easy_localization/easy_localization.dart';
 
@@ -103,10 +104,8 @@ class _BraceletScreenState extends State<BraceletScreen> {
       final surfaceColor = AppColors.surfaceOf(context);
       showModalBottomSheet(
         context: context,
-        backgroundColor: surfaceColor,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
+        backgroundColor: Colors.transparent,
+        isScrollControlled: true,
         builder: (_) => _QuickResultSheet(result: result),
       );
     }
@@ -394,7 +393,11 @@ class _QuickResultSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (result == null) {
-      return Padding(
+      return Container(
+        decoration: BoxDecoration(
+          color: AppColors.backgroundOf(context),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        ),
         padding: const EdgeInsets.all(32),
         child: Center(
           child: Text('analysis_failed'.tr(),
@@ -403,48 +406,35 @@ class _QuickResultSheet extends StatelessWidget {
         ),
       );
     }
-    final color = statusColor(result.finalStatus);
-    return Padding(
-      padding: const EdgeInsets.all(28),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: AppColors.borderOf(context),
-              borderRadius: BorderRadius.circular(2),
-            ),
+    
+    return DraggableScrollableSheet(
+      initialChildSize: 0.85,
+      minChildSize: 0.5,
+      maxChildSize: 0.95,
+      expand: false,
+      builder: (_, controller) => Container(
+        decoration: BoxDecoration(
+          color: AppColors.backgroundOf(context),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: SingleChildScrollView(
+          controller: controller,
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
+          child: Column(
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 24),
+                decoration: BoxDecoration(
+                  color: AppColors.borderOf(context),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              ResultCard(result: result),
+            ],
           ),
-          const SizedBox(height: 20),
-          Icon(statusIcon(result.finalStatus), size: 48, color: color),
-          const SizedBox(height: 12),
-          Text(result.finalStatus.tr(),
-              style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                  color: color)),
-          const SizedBox(height: 8),
-          Text(
-            getLocalizedAdvice(
-              finalStatus: result.finalStatus,
-              bodyStatus: result.bodyStatus,
-              skinStatus: result.skinStatus,
-              bodyPercentage: result.bodyPercentage,
-              remainingWaterMl: result.remainingWaterMl,
-            ),
-            textAlign: TextAlign.center,
-              style: TextStyle(
-                  color: AppColors.textMutedOf(context), fontSize: 14)),
-          const SizedBox(height: 20),
-          Text(
-            '${'remaining'.tr()}: ${result.remainingWaterMl.toStringAsFixed(0)} ${'ml'.tr()}',
-            style: const TextStyle(
-                color: AppColors.primary, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 16),
-        ],
+        ),
       ),
     );
   }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../services/api_service.dart';
 import '../../models/hydration_models.dart';
 import '../../models/user_model.dart';
@@ -12,6 +13,24 @@ class HydrationProvider extends ChangeNotifier {
   bool _isLoading = false;
   String? _error;
   double _recommendedGoal = 2000;
+
+  HydrationProvider() {
+    _loadPersistedGoal();
+  }
+
+  Future<void> _loadPersistedGoal() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getDouble('recommended_goal');
+    if (saved != null) {
+      _recommendedGoal = saved;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _savePersistedGoal(double goal) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble('recommended_goal', goal);
+  }
 
   HydrationSession? get currentSession => _currentSession;
   AnalysisResult? get lastResult => _lastResult;
@@ -151,6 +170,7 @@ class HydrationProvider extends ChangeNotifier {
       if (latest != null) {
         final record = BodyHydrationRecord.fromJson(latest);
         _recommendedGoal = record.recommendedWaterGoalMl;
+        _savePersistedGoal(_recommendedGoal);
       }
 
       await _loadLastResult();
@@ -207,6 +227,7 @@ class HydrationProvider extends ChangeNotifier {
 
       if (_lastResult!.recommendedGoalMl > 0) {
         _recommendedGoal = _lastResult!.recommendedGoalMl;
+        _savePersistedGoal(_recommendedGoal);
       }
 
       notifyListeners();

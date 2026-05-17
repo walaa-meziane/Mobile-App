@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/constants/app_theme.dart';
 import 'core/providers/auth_provider.dart';
@@ -82,7 +83,32 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _currentIndex = 0;
-  double _pendingWaterMl = 0; // ✅ ماء مؤقت
+  List<double> _pendingLogs = []; // individual pending water entries
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPendingLogs();
+  }
+
+  Future<void> _loadPendingLogs() async {
+    final prefs = await SharedPreferences.getInstance();
+    final List<String>? saved = prefs.getStringList('pending_logs');
+    if (saved != null) {
+      setState(() {
+        _pendingLogs = saved.map((s) => double.tryParse(s) ?? 0.0).toList();
+      });
+    }
+  }
+
+  Future<void> _savePendingLogs() async {
+    final prefs = await SharedPreferences.getInstance();
+    final List<String> toSave = _pendingLogs.map((d) => d.toString()).toList();
+    await prefs.setStringList('pending_logs', toSave);
+  }
+
+  double get _pendingWaterMl =>
+      _pendingLogs.fold(0.0, (sum, v) => sum + v);
 
   List<_NavItem> get _navItems => [
     _NavItem(icon: Icons.home_rounded,      label: 'home'.tr()),
@@ -97,11 +123,20 @@ class _MainShellState extends State<MainShell> {
       body: IndexedStack(
         index: _currentIndex,
         children: [
-          // ✅ HomeScreen يستقبل pendingWater
           HomeScreen(
             pendingWaterMl: _pendingWaterMl,
-            onPendingWaterChanged: (ml) {
-              setState(() => _pendingWaterMl = ml);
+            pendingLogs: List.unmodifiable(_pendingLogs),
+            onAddPending: (ml) {
+              setState(() => _pendingLogs.add(ml));
+              _savePendingLogs();
+            },
+            onRemovePendingAt: (index) {
+              setState(() => _pendingLogs.removeAt(index));
+              _savePendingLogs();
+            },
+            onClearPending: () {
+              setState(() => _pendingLogs.clear());
+              _savePendingLogs();
             },
           ),
           const HistoryScreen(isMain: true),
@@ -113,8 +148,11 @@ class _MainShellState extends State<MainShell> {
         currentIndex: _currentIndex,
         navItems: _navItems,
         onTap: (i) => setState(() => _currentIndex = i),
-        // ✅ زر START يفتح AI مع pendingWater
         onAiTap: () async {
+          // Capture provider + session state BEFORE the async gap
+          final hydrationProvider = context.read<HydrationProvider>();
+          final hadSession = hydrationProvider.currentSession != null;
+
           await Navigator.push(
             context,
             MaterialPageRoute(
@@ -123,9 +161,17 @@ class _MainShellState extends State<MainShell> {
               ),
             ),
           );
-          // ✅ بعد الرجوع — نصفّر الماء المؤقت
-          setState(() => _pendingWaterMl = 0);
+          // Only clear pending logs if a NEW session was created
+          // (user didn't just press back without completing the flow)
+          if (!mounted) return;
+          final hasNewSession =
+              !hadSession && hydrationProvider.currentSession != null;
+          if (hasNewSession) {
+            setState(() => _pendingLogs.clear());
+            _savePendingLogs();
+          }
         },
+
       ),
     );
   }
