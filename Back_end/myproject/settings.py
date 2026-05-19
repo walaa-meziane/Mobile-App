@@ -15,7 +15,7 @@ SECRET_KEY = os.environ.get(
 )
 
 # في Railway سيتم قراءته من Variables
-DEBUG = os.environ.get('DEBUG', 'False') == 'True'
+DEBUG = False
 
 ALLOWED_HOSTS = ['*']
 
