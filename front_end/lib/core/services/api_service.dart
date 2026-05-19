@@ -12,7 +12,7 @@ class ApiException implements Exception {
 }
 
 class ApiService {
-  static const String baseUrl = "https://mobile-app-vnfs.onrender.com";
+  static const String baseUrl = "http://172.20.10.2:8000";
 
   static Future<Map<String, String>> _headers({bool auth = false}) async {
     final headers = <String, String>{'Content-Type': 'application/json'};

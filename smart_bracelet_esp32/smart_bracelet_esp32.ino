@@ -134,12 +134,12 @@ void readGSR() {
 }
 
 // ── FDC1004 — SIMULATED ───────────────────────
-// Dehydrated: 5-12 pF | Normal: 13-20 pF | Hydrated: 21-30 pF
-static float fakeCapac = 18.0f;
+// Dehydrated: 5-12 pF | Warning: 13-19 pF | Hydrated: 20-30 pF
+static float fakeCapac = 20.0f;
 
 void readFDC1004() {
   fakeCapac += (random(-30, 30)) / 100.0f;
-  fakeCapac  = constrain(fakeCapac, 5.0f, 30.0f);
+  fakeCapac  = constrain(fakeCapac, 16.0f, 25.0f);
   capacitance = fakeCapac;
 
   Serial.print("Capac     : ");
